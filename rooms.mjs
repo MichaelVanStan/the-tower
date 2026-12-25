@@ -7,12 +7,14 @@ import { LOGOS } from './public/logos.js';
 
 const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : undefined);
 export class Rooms {
-  constructor(dir) { this.file = path.join(dir, 'rooms.json'); this.saved = Object.assign(Object.create(null), fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {}); }
+  constructor(dir, file = 'rooms.json') { this.file = path.join(dir, file); this.saved = Object.assign(Object.create(null), fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {}); }
   write() { fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(`${this.file}.new`, JSON.stringify(this.saved, null, 1)); fs.renameSync(`${this.file}.new`, this.file); }
-  // saved[repo] = { auto: the look it was given, set: what the person changed }
-  meet(repos, config) {
-    const news = [...new Set(repos)].filter((r) => r && !own(config.rooms, r) && !this.saved[r]?.auto); if (!news.length) return;
-    for (const r of news) { const taken = Object.values(this.merge(config).rooms).map((x) => x.color); this.saved[r] = { ...this.saved[r], auto: { ...design(r, taken), at: Date.now() } }; } this.write();
+  // saved[repo] = { auto: the look it was given, set: what the person changed }. In spaces.json the key is a workspace or a
+  // thread, `of` its project, and the name on its sign is left out, because that follows the work.
+  meet(list, config = { rooms: {} }) {
+    const all = new Map(list.map((r) => (typeof r === 'string' ? [r, { key: r, name: r }] : [r.key, r]))), news = [...all.values()].filter(({ key }) => key && !own(config.rooms, key) && !this.saved[key]?.auto); if (!news.length) return;
+    for (const { key, name, of } of news) { const taken = Object.values(this.merge(config).rooms).filter((x) => x.of === of).map((x) => x.color), { label, ...look } = design(name, taken); this.saved[key] = { ...this.saved[key], auto: { ...(of ? { of } : { label }), ...look, at: Date.now() } }; }
+    for (const [key, s] of Object.entries(this.saved)) if (s.auto?.of && !s.set && !all.has(key) && Date.now() - s.auto.at > 120 * 864e5) delete this.saved[key]; this.write();
   }
   merge(config) {
     const rooms = {}, put = (r, look) => Object.defineProperty(rooms, r, { value: look, enumerable: true, configurable: true, writable: true }), shared = new Set(config.kitchen?.projects ?? []);
@@ -23,7 +25,7 @@ export class Rooms {
   }
   // Nothing from the page is trusted: the project must exist, and every value is checked.
   set({ repo, look }, known, logos = {}) {
-    if (typeof repo !== 'string' || !known.includes(repo)) throw new Error('Orca does not know that project');
+    if (typeof repo !== 'string' || !known.includes(repo)) throw new Error('Orca does not know that one');
     if (look === null) { if (this.saved[repo]) { delete this.saved[repo].set; if (!this.saved[repo].auto) delete this.saved[repo]; this.write(); } return { reset: true }; }
     if (!look || typeof look !== 'object') throw new Error('Bad request'); const s = {}, has = (k) => Object.hasOwn(look, k);
     if (has('label')) { s.label = String(look.label).trim(); if (!s.label || s.label.length > 40) throw new Error('Use a name of 1 to 40 characters'); }

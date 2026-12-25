@@ -113,6 +113,13 @@ The top floor is yours, because that is where things get decided. Agents who nee
 - **Desks are for open work.** Whoever is in the staff room keeps no desk, so the others close up. Their project keeps its floor, folded if nobody else is there, and its sign says how many are in the staff room.
 - **Later:** separate buildings for work, clients and personal, once there are 20 or more active projects.
 
+## One project. **Built**
+
+- **A room for each idea.** With one project, floors by project would leave a single floor. So each workspace is a room, and each thread in the main folder too. Everything else works the same: the queue, folding, looks, the staff room.
+- **Names follow the work.** A room is called after its workspace, or its thread in the main folder, until you name it yourself. It keeps its color and its place.
+- **Someone cleared leaves the room** and waits in the staff room in the project's own colors. The room goes when nobody is left in it, and has the same look if it comes back.
+- **Either way at any time.** Show, in the side panel, puts one of several projects in the whole tower and says how many threads need you elsewhere. Ideas stay in the kitchen in every view.
+
 ## The kitchen. **Built**
 
 The kitchen is for everyone without a project. Loose threads and ideas sit at its tables. Free agents stand by the counter, ready to be hired. It has its own floor just above the staff room, and never folds.
@@ -165,7 +172,7 @@ After you send, the window snaps back. You can choose "Open the next one" to run
 
 ## Limits
 
-- The page works only on this computer, because it can type into your agents.
+- The page works only on this computer, and only in a browser with your key, because it can type into your agents.
 - Message text goes only to Claude, through your existing login. Nothing goes to OpenAI except descriptions of the artwork.
 - Sorting costs about $0.0006 a message, or about 2 cents for 35 messages.
 - If sorting fails, the tower falls back to looking for a question and tries again a minute later.
@@ -173,6 +180,12 @@ After you send, the window snaps back. You can choose "Open the next one" to run
 ## Private area. **Built**
 
 The shared code names nobody's projects. Your settings, logos, thread notes, hires and pictures are in `private/`, which git ignores. The demo has made-up projects of its own, so it is safe to show or record.
+
+## Starting and staying on. **Built**
+
+- **No window to keep open.** The tower runs out of sight, comes back if it falls over, and starts when you sign in if you ask it to. It then opens Orca if that is closed, and one browser tab, unless the browser brought its own back.
+- **The key.** Each browser is let in once. The launcher uses a code that works one time, so the key never shows in a list of running programs. The page and the launcher send the key only to a server that proves it already knows it.
+- **Limit:** while the tower is stopped, another person with an account on the same computer could put a page of their own at its address. Leaving it running prevents that.
 
 ## Order of work
 

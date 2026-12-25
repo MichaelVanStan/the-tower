@@ -3,14 +3,15 @@ import { still } from './office.js';
 import { demo, demoOffice, demoConfig } from './demo.js';
 import { THEMES, COLORS, design } from './themes.js';
 import { LOGOS } from './logos.js';
-import { classify, live } from './where.js';
+import { classify, live, inKitchen } from './where.js';
 import { Bench } from './bench.js';
-const $ = (s, r = document) => r.querySelector(s), token = $('meta[name=office-token]').content, PASTE = $('meta[name=office-system]').content === 'win32' ? '\x1bv' : '\x16', /* how agents take a picture from the clipboard: Alt+V on Windows, Ctrl+V elsewhere */ isDemo = new URLSearchParams(location.search).has('demo');
+import { mode, split, isRoom } from './one.js';
+const $ = (s, r = document) => r.querySelector(s), PASTE = $('meta[name=office-system]').content === 'win32' ? '\x1bv' : '\x16', /* how agents take a picture from the clipboard: Alt+V on Windows, Ctrl+V elsewhere */ isDemo = new URLSearchParams(location.search).has('demo');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const span = (ms) => { const m = Math.max(0, ms / 6e4); return m < 1 ? 'a moment' : m < 60 ? `${m | 0} min` : m < 2880 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} days`; };
 const DAY = 864e5, LABEL = { blocked: 'Stopped until you give it input', decide: 'Needs your answer', act: 'Something for you to do', report: 'For you to read', sorting: 'Just finished, sorting', settled: 'Nothing needed', asleep: 'Nothing needed', later: 'Set aside', back: 'Back, as you asked', working: 'Working', watching: 'Finished, with a background job still running', free: 'Cleared, ready for new work', starting: 'Setting up' };
 const TAG = { blocked: ['Needs input', 'red'], decide: ['Needs an answer', 'amber'], act: ['To do', 'amber'], back: ['Back', 'amber'], report: ['To read', 'blue'], later: ['Later', ''] };
-let raw = [], all = [], views = [], config = { rooms: {}, quickReplies: [] }, sel = null, tab = 'talk', seenTimer = null, sig = '', showPacked = false, office = { projects: [], types: [], ideas: { repo: '', folder: '' } }, hires = [], left = [], managing = null;
+let token = null, focus = null, homes = new Map(), signs = new Map(), plan = null, elsewhere = 0, raw = [], all = [], views = [], config = { rooms: {}, quickReplies: [] }, sel = null, tab = 'talk', seenTimer = null, sig = '', showPacked = false, office = { projects: [], types: [], ideas: { repo: '', folder: '' } }, hires = [], left = [], managing = null;
 const used = new Set(); // new hires who have had something to do
 const gone = new Set(); // let go on this page, but still in Orca's list for a moment
 const leaving = new Set(); // being let go right now: they stay in view until it is done, even if Orca drops them first
@@ -19,22 +20,25 @@ const drafts = new Map(), open = new Set(), line = () => views.filter((v) => v.p
 let call = async (name, body) => { const r = await fetch(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Office-Token': token }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw Object.assign(new Error(j.error), { code: j.code }); return j; };
 
 // ---- what each thread needs, and in what order ----
-const sort = (a) => { if (a.hired && (a.message || a.title || live(a))) used.add(a.id); return classify(a, config, used); };
+const sort = (a, cfg) => { if (a.hired && (a.message || a.title || live(a))) used.add(a.id); const v = classify(a, cfg, used); return v.project && v.kind === 'free' && v.place === 'lounge' ? { ...v, repo: v.project, homeless: true } : v; }; // cleared: their room goes, and they wait in the project's own colors
 const rank = (v) => [v.board === 'now' ? 0 : 1, v.note?.urgent ? 0 : 1, v.age > DAY ? 1 : 0, { blocked: 0, decide: 1, act: 2, back: 2 }[v.kind], v.star ? 0 : 1, v.since];
 const byRank = (a, b) => { const x = rank(a), y = rank(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
-const recap = (v) => v.about || v.title || (v.kind === 'free' ? 'Cleared and ready for new work' : v.workspace);
+const recap = (v) => v.about || (v.title !== tower.roomOf(v.repo).label && v.title) || (v.kind === 'free' ? 'Cleared and ready for new work' : v.workspace);
 const readState = (v) => v.kind === 'working' || v.kind === 'free' || !v.note ? '' : v.note?.seenBefore ? 'Opened earlier' : v.seen ? `Opened ${span(Date.now() - v.note.seenAt)} ago` : 'Not opened yet';
-const joining = (h) => ({ id: h.key, repo: h.repo, workspace: h.workspace, title: h.workspace, type: h.type, kind: 'starting', place: 'desk', state: 'working', hired: { ch: h.ch, at: h.at }, since: h.at, age: Date.now() - h.at, lit: true, helpers: 0, note: null, pr: null });
+const joining = (h) => ({ id: h.key, repo: h.repo, workspaceId: h.space ?? h.key, main: !!projectOf(h.repo)?.spaces.find((s) => s.id === h.space)?.main, workspace: h.workspace, title: h.workspace, type: h.type, kind: 'starting', place: 'desk', state: 'working', hired: { ch: h.ch, at: h.at }, since: h.at, age: Date.now() - h.at, lit: true, helpers: 0, note: null, pr: null });
 function onState(agents, cfg, more) {
   if (cfg) { if (before) before = cfg; config = trying ? look(cfg, trying) : cfg; } if (more) { office = { ideas: office.ideas, ...more.office }; hires = more.hires ?? hires; left = more.left ?? left; } if (agents) { for (const id of gone) if (!agents.some((a) => a.id === id)) gone.delete(id); raw = [...agents.filter((a) => !gone.has(a.id)), ...raw.filter((a) => leaving.has(a.id) && !agents.some((b) => b.id === a.id))]; for (const a of raw) if (a.repo === office.ideas.repo) a.workspace = a.title ?? 'New idea'; } // ideas share one workspace, so they go by their own names
   for (const a of raw) if (a.hired) { mine.delete(a.hired.key); if (tower.actors.has(a.hired.key)) tower.adopt(a.hired.key, a.id); }
-  all = [...raw.map(sort), ...new Map([...mine.values(), ...hires].filter((h) => !raw.some((a) => a.hired?.key === h.key)).map((h) => [h.key, joining(h)])).values()]; views = all.filter((v) => showPacked || !v.packed);
-  for (const v of all) v.tag = v.title ?? v.workspace; // the thread's own name, which changes with the work; a workspace keeps the name you gave it
+  const m = view(), starting = [...new Map([...mine.values(), ...hires].filter((h) => !raw.some((a) => a.hired?.key === h.key)).map((h) => [h.key, joining(h)])).values()], cut = split([...raw, ...starting], config, { ...m, ideas: office.ideas.repo }); homes = cut.homes; for (const k of homes.keys()) signs.set(k, cut.config.rooms[k]); plan = homes.size || signs.size ? { ...cut.config, rooms: { ...cut.config.rooms, ...Object.fromEntries([...signs].filter(([k]) => !homes.has(k))) } } : cut.config; // a room that has just closed keeps its name, for the messages about it
+  all = cut.list.map((a) => (a.kind === 'starting' ? a : sort(a, plan))); views = all.filter((v) => showPacked || !v.packed); elsewhere = m.repo ? raw.filter((a) => a.repo !== m.repo && a.repo !== office.ideas.repo && classify(a, config, used).place === 'queue').length : 0;
+  for (const v of all) v.tag = homes.has(v.repo) && (v.title ?? v.workspace) === plan.rooms[v.repo].label ? '' : v.title ?? v.workspace; // the thread's own name, which changes with the work; a workspace keeps the name you gave it
   views.filter((v) => v.place === 'queue').sort(byRank).forEach((v, i) => { v.queue = i; }); views.filter((v) => v.place === 'lounge').forEach((v, i) => { v.free = i; });
   views.filter((v) => v.board).sort((a, b) => (a.queue ?? 1e6) - (b.queue ?? 1e6) || (a.note.laterUntil ?? 0) - (b.note.laterUntil ?? 0) || b.since - a.since).forEach((v, i) => { v.order = i; });
   const n = line().length; document.title = n ? `(${n}) ${config.title}` : config.title ?? 'The Tower';
-  tower.update(views, config); keepBench(); if (sel && !find(sel)) select(null); home(); refresh();
+  tower.update(views, plan); keepBench(); if (sel && !find(sel)) select(null); home(); refresh();
 }
+const view = () => mode(config, [...new Set([...office.projects.map((p) => p.repo), ...raw.map((a) => a.repo)])].filter(Boolean), focus);
+function show(repo) { focus = repo || null; pref('project', focus ?? ''); if (sel) select(null); closeHire(); closeRoom(); tower.opened = null; onState(); }
 let benchSig = ''; const keepBench = () => { const now = JSON.stringify(tower.pool.save()); if (!isDemo && now !== benchSig) pref('bench', benchSig = now); }; // the same free agents after a reload
 setInterval(() => raw.length && onState(), 30000);
 const redraw = () => { raw = raw.filter((a) => !gone.has(a.id)); onState(); };
@@ -49,7 +53,7 @@ const tower = new Tower($('#office'), { pinned: $('#pent'),
 // What the pointer says about a folded floor, or one you opened yourself.
 function folded(repo) { const u = { ...tower.suites.find((x) => x.repo === repo), part: views.filter((v) => v.repo === repo && v.place !== 'lounge') }, n = u.part.length, z = u.part.filter((v) => v.kind === 'asleep').length, away = tower.away.get(repo) ?? 0; return `<b>${esc(u.label)}</b>${n ? `${n} ${n === 1 ? 'thread' : 'threads'}, ${z === n ? (n === 1 ? 'asleep' : 'all asleep') : z ? `${z} asleep` : 'nothing going on'}` : away ? '' : 'Nobody here'}${away ? `${n ? '. ' : ''}${away} in the staff room` : ''}. Click to ${u.strip ? 'open' : 'fold'} the floor.`; }
 const tool = (v) => (v.tool ?? '').replace(/^mcp__/, '');
-const place = (v) => `${tower.roomOf(v.repo).label} / ${v.workspace}`;
+const place = (v) => { const sign = tower.roomOf(v.repo).label; return sign === v.workspace ? sign : `${sign} / ${v.workspace}`; };
 function packedToggle() { showPacked = !showPacked; onState(); }
 function next(skip) { const q = line().filter((v) => v.id !== skip); if (!q.length) return select(null); const i = q.findIndex((v) => v.id === sel); select(q[(i + 1) % q.length].id); }
 function face(cv, v) { const a = tower.actors.get(v.id); if (!tower.map) return; const [x, y, w, h] = tower.map[`p${a?.ch ?? 11}.front`], g = cv.getContext('2d'); cv.width = 28; cv.height = 33; g.imageSmoothingEnabled = false; g.drawImage(tower.tint(tower.roomOf(v.repo).color), x, y, w, Math.min(h, 33), (28 - w) / 2 | 0, 0, w, Math.min(h, 33)); }
@@ -65,11 +69,16 @@ function status(v) { const seen = readState(v), ago = `${span(v.age)} ago`;
   if (v.kind === 'starting') return 'Setting up'; if (v.kind === 'working') return v.tool ? `Using ${tool(v)}` : 'Thinking'; if (v.kind === 'free') return ''; if (v.kind === 'later') return `Comes back ${when(v.note.laterUntil)}`;
   return `${v.back ? 'You asked for this now' : `${v.kind === 'blocked' ? 'Stopped' : 'Finished'} ${ago}`}${v.board && seen ? `. ${seen}` : ''}${v.monitoring ? '. Background job still running' : ''}`; }
 function row(v, first) { const ask = !v.board ? '' : v.kind === 'blocked' ? 'Paused mid-task. Open it to answer.' : v.note?.headline ?? ''; return `<div class="item"><button ${v.id === sel ? 'aria-current="true"' : ''} class="row ${v.board ? 'wants' : ''} ${isNew(v) ? 'unread' : ''}" data-id="${esc(v.id)}"><canvas></canvas><span class="body">${head(v)}<span class="t">${esc(recap(v))}</span>${ask ? `<span class="ask">${esc(ask)}</span>` : ''}<span class="m">${esc(status(v))}${v.id !== sel && drafts.get(v.id)?.trim() ? '. <b>Unsent reply</b>' : ''}${first ? '<kbd>N</kbd>' : ''}</span></span></button>${acts(v)}</div>`; }
+// Which project fills the tower: all of them, a floor each, or one, a room for each workspace.
+function chooser() {
+  const names = floorsFirst().filter((p) => p.repo === focus || !inKitchen(p.repo, config)); if (names.length < 2) return ''; const name = (r) => (config.rooms[r]?.label ?? design(r).label);
+  return `<label class="show">Show <select id="focus"><option value="">All projects, a floor each</option>${names.map((p) => `<option value="${esc(p.repo)}" ${p.repo === focus ? 'selected' : ''}>Only ${esc(name(p.repo))}</option>`).join('')}</select></label>${elsewhere ? `<button class="link" id="elsewhere">${elsewhere} ${elsewhere === 1 ? 'thread needs' : 'threads need'} you in other projects</button>` : ''}`;
+}
 function home() {
   const q = line(), on = (b) => views.filter((v) => v.board === b).sort((a, b) => a.order - b.order), k = (...x) => views.filter((v) => x.includes(v.kind)).sort((a, b) => b.since - a.since), packed = all.filter((v) => v.packed), read = on('read'), busy = k('starting', 'working'), jobs = k('watching'), sorting = k('sorting'), free = k('free'), quiet = k('settled', 'asleep');
   const group = (name, note, items, extra = '') => items.length ? `<div class="group"><h2>${name} (${items.length})</h2>${extra || `<span>${note}</span>`}</div>${items.map((v) => row(v, v === q[0])).join('')}` : '';
   const fold = (id, name, items, before = '') => items.length ? `<details data-fold="${id}" ${open.has(id) ? 'open' : ''}><summary>${name} (${items.length})</summary>${before}${items.map((v) => row(v)).join('')}</details>` : '';
-  const html = managing ? manageView() : `<div class="head"><h1>${q.length ? `${q.length} ${q.length === 1 ? 'thread needs' : 'threads need'} you` : sorting.length ? `Sorting ${sorting.length} finished ${sorting.length === 1 ? 'thread' : 'threads'}…` : 'Nothing needs you'}</h1><div class="sub">${read.length} to read, ${busy.length} working now, ${quiet.length + jobs.length} settled${isDemo ? '. Demo: nothing here is real' : ''}</div><div class="bar"><button id="hirebtn">New worker (W)</button><button id="managebtn">Manage workers (M)</button><button id="floorsbtn" title="Names, colours, furniture and logos">Floors</button></div></div><div class="scroll">
+  const html = managing ? manageView() : `<div class="head"><h1>${q.length ? `${q.length} ${q.length === 1 ? 'thread needs' : 'threads need'} you` : sorting.length ? `Sorting ${sorting.length} finished ${sorting.length === 1 ? 'thread' : 'threads'}…` : 'Nothing needs you'}</h1><div class="sub">${read.length} to read, ${busy.length} working now, ${quiet.length + jobs.length} settled${isDemo ? '. Demo: nothing here is real' : ''}</div><div class="bar"><button id="hirebtn">New worker (W)</button><button id="managebtn">Manage workers (M)</button><button id="floorsbtn" title="Names, colors, furniture and logos">${homes.size || view().rooms ? 'Rooms' : 'Floors'}</button></div>${chooser()}</div><div class="scroll">
     ${group('Important', 'can’t go on without you', on('now'))}${group('Upcoming', 'yours to do, but no rush', on('next'))}${group('To read', '', read, '<button class="link" id="readall">Mark all read</button>')}
     ${group('Just finished', 'being sorted', sorting)}${group('Working now', 'nothing for you to do', busy)}
     ${fold('jobs', 'Only a background job running', jobs)}${fold('free', 'Cleared, ready for new work', free)}${fold('quiet', 'Settled, nothing needed', quiet)}
@@ -78,7 +87,7 @@ function home() {
   p.querySelectorAll('[data-id]').forEach((b) => { const cv = $('canvas', b); if (cv) face(cv, find(b.dataset.id)); b.onclick = () => select(b.dataset.id); if (b.dataset.id === focus) b.focus(); });
   p.querySelectorAll('details').forEach((d) => { d.ontoggle = () => d.open ? open.add(d.dataset.fold) : open.delete(d.dataset.fold); });
   p.querySelectorAll('[data-do]').forEach((b) => { b.onclick = () => { const v = find(b.dataset.for); if (v) ({ done: () => tick(v), clear: () => clear([v.id]), leave: () => leave([v.id]) })[b.dataset.do](); }; });
-  if (managing) return manageWire(p); $('#hirebtn').onclick = () => openHire({}); $('#managebtn').onclick = () => manage(true); $('#floorsbtn').onclick = () => openRoom(); if ($('#readall')) $('#readall').onclick = () => read.forEach((v) => call('mark', { terminal: v.terminal, what: 'seen' }).catch((e) => toast(`Failed: ${e.message}`))); if ($('#packed')) $('#packed').onclick = packedToggle;
+  if (managing) return manageWire(p); $('#hirebtn').onclick = () => openHire({}); $('#managebtn').onclick = () => manage(true); $('#floorsbtn').onclick = () => openRoom(); if ($('#focus')) $('#focus').onchange = (e) => show(e.target.value); if ($('#elsewhere')) $('#elsewhere').onclick = () => show(null); if ($('#readall')) $('#readall').onclick = () => read.forEach((v) => call('mark', { terminal: v.terminal, what: 'seen' }).catch((e) => toast(`Failed: ${e.message}`))); if ($('#packed')) $('#packed').onclick = packedToggle;
 }
 
 // ---- one thread: a large window over the tower that snaps back into the agent when you are done ----
@@ -246,7 +255,7 @@ addEventListener('resize', () => sel && layout());
 // ---- voice: tap ` to start, tap it again to stop. Words appear in the box while you talk, and a careful pass over
 // the whole recording replaces them when you stop. Never sends by itself. ----
 let rec = null, holding = false, talkTimer = null, writing = null, settling = false; const micText = (t, on) => { for (const m of [$('#mic'), $('#hiremic')]) { m.textContent = t; m.classList.toggle('live', !!on); } }, talkingTo = () => hiring ? 'hire' : sel;
-const voice = async (blob, from = 0, live = false) => { const r = await fetch(`/api/voice?from=${from}${live ? '&live=1' : ''}`, { method: 'POST', headers: { 'X-Office-Token': token }, body: blob }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
+const voice = async (blob, from = 0, live = false) => { if (!token) throw new Error('Voice needs your key, and this demo runs without it'); const r = await fetch(`/api/voice?from=${from}${live ? '&live=1' : ''}`, { method: 'POST', headers: { 'X-Office-Token': token }, body: blob }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
 // Swaps the words heard so far for a better version, and leaves whatever you typed around them alone. False: you changed those words yourself.
 function hear(id, old, text) {
   const here = id === talkingTo(), b = hiring ? $('#task') : $('#msg'); if (!here && id === 'hire') return true;
@@ -300,13 +309,14 @@ async function rehire(id) {
   const l = left.find((x) => x.id === id), key = `hire:${crypto.randomUUID()}`; if (!l) return toast('They are no longer on the list'); mine.set(key, { key, repo: l.repo, workspace: l.workspace, type: 'claude', ch: null, at: Date.now() }); if (freed.has(id)) tower.adopt(freed.get(id), key); freed.delete(id); onState(); toast(`${l.workspace} is coming back`);
   try { await call('rehire', { id, key }); setTimeout(() => { mine.delete(key); onState(); }, 5000); } catch (e) { mine.delete(key); hires = hires.filter((x) => x.key !== key); onState(); toast(`Could not bring back ${l.workspace}: ${e.message}`); }
 }
+const gones = () => left.filter((l) => !view().repo || l.repo === focus);
 function manage(on) { managing = on ? new Set() : null; if (sel) select(null); home(); }
 const quietFor = (v) => v.kind !== 'working' && v.kind !== 'starting' && v.kind !== 'free' && !v.isOpen && v.age > DAY * (config.packAwayAfterDays ?? 3);
 function manageView() {
   for (const id of managing) if (!find(id)) managing.delete(id); const list = all.filter((v) => v.kind !== 'starting').sort((a, b) => (live(a) ? 1 : 0) - (live(b) ? 1 : 0) || (a.isOpen ? 1 : 0) - (b.isOpen ? 1 : 0) || a.since - b.since), free = list.filter((v) => v.kind === 'free' && canLeave(v)), quiet = list.filter((v) => quietFor(v) && canLeave(v)), n = managing.size, c = [...managing].filter((id) => canClear(find(id))).length;
   const line = (v) => `<label class="item row pick"><input type="checkbox" data-pick="${esc(v.id)}" ${managing.has(v.id) ? 'checked' : ''} ${canLeave(v) ? '' : 'disabled'}><span class="body">${head(v)}<span class="t">${esc(recap(v))}</span><span class="m">${canLeave(v) ? live(v) ? 'Working now' : `Quiet for ${span(v.age)}${v.monitoring ? '. Background job still running' : ''}` : 'A chat. Close it in Orca'}</span></span></label>`;
   return `<div class="head"><h1>Manage workers</h1><div class="sub">Letting someone go closes their session. The workspace and its files stay in Orca.</div><div class="bar"><button data-all="free" ${free.length ? '' : 'disabled'}>Tick cleared (${free.length})</button><button data-all="quiet" ${quiet.length ? '' : 'disabled'} title="Nothing open, and no activity for ${config.packAwayAfterDays ?? 3} days">Tick long quiet (${quiet.length})</button><button data-all="none" ${n ? '' : 'disabled'}>Untick all</button><button id="manageback">Back (Esc)</button></div></div>
-    <div class="scroll">${left.length ? `<details data-fold="left" ${open.has('left') ? 'open' : ''}><summary>Let go earlier (${left.length})</summary>${left.map((l) => `<div class="row pick was"><span class="body">${head(l)}<span class="t">${esc(l.about || l.title || '')}</span><span class="m">Left ${span(Date.now() - l.at)} ago</span></span><button data-back="${esc(l.id)}">Bring back</button></div>`).join('')}</details>` : ''}${list.map(line).join('')}</div>
+    <div class="scroll">${gones().length ? `<details data-fold="left" ${open.has('left') ? 'open' : ''}><summary>Let go earlier (${gones().length})</summary>${gones().map((l) => `<div class="row pick was"><span class="body">${head(l)}<span class="t">${esc(l.about || l.title || '')}</span><span class="m">Left ${span(Date.now() - l.at)} ago</span></span><button data-back="${esc(l.id)}">Bring back</button></div>`).join('')}</details>` : ''}${list.map(line).join('')}</div>
     <div class="tray"><button class="go" id="letgo" ${n ? '' : 'disabled'}>Let go${n ? ` ${n} ${n === 1 ? 'worker' : 'workers'}` : ''}</button><button id="clearsome" ${c ? '' : 'disabled'} title="End their conversations. They stay on their projects and wait in the staff room">Clear${c ? ` ${c} ${c === 1 ? 'thread' : 'threads'}` : ''}</button></div>`;
 }
 function manageWire(p) {
@@ -320,11 +330,12 @@ const projectOf = (repo) => office.projects.find((p) => p.repo === repo), floors
 function openHire({ temp, repo, spot }) {
   if (!office.types.length) { tower.release(temp); return toast('Still reading the project list from Orca. Try again in a moment.'); }
   if (hiring && hiring.temp !== temp) tower.release(hiring.temp); if (sel) select(null);
-  closeRoom(); const idea = repo === '~kitchen' || repo === office.ideas.repo || (repo === undefined && !!temp), kitchen = office.projects.filter((p) => tower.kitchenHas(p.repo) && p.repo !== office.ideas.repo), rooms = floorsFirst().filter((p) => !kitchen.includes(p) && p.repo !== office.ideas.repo), opt = (p) => `<option value="${esc(p.id)}">${esc(tower.roomOf(p.repo).label)}</option>`;
+  const m = view(), at = homes.get(repo); if (at) repo = at.project; // dropped on a room: they join that workspace
+  closeRoom(); const idea = repo === '~kitchen' || repo === office.ideas.repo || (repo === undefined && !!temp), kitchen = m.repo ? [] : office.projects.filter((p) => inKitchen(p.repo, config) && p.repo !== office.ideas.repo), rooms = floorsFirst().filter((p) => (m.repo ? p.repo === m.repo : !kitchen.includes(p) && p.repo !== office.ideas.repo)), opt = (p) => `<option value="${esc(p.id)}">${esc(tower.roomOf(p.repo).label)}</option>`;
   hiring = { temp: temp ?? tower.bench.find((b) => tower.actors.get(b.id)?.rest && b.type === 'claude')?.id ?? tower.bench[0]?.id, name: '' };
-  $('#project').innerHTML = `<option value="${IDEA}">None, just an idea</option><optgroup label="Floors">${rooms.map(opt).join('')}</optgroup>${kitchen.length ? `<optgroup label="Kitchen">${kitchen.map(opt).join('')}</optgroup>` : ''}`; $('#project').value = idea ? IDEA : (projectOf(repo) ?? (repo === undefined ? null : rooms.find((p) => !tower.suites.some((u) => u.repo === p.repo))) ?? rooms[0] ?? kitchen[0] ?? { id: IDEA }).id; // empty office: offer a project that has no floor
+  $('#project').innerHTML = `<option value="${IDEA}">None, just an idea</option><optgroup label="${m.rooms ? 'Projects' : 'Floors'}">${rooms.map(opt).join('')}</optgroup>${kitchen.length ? `<optgroup label="Kitchen">${kitchen.map(opt).join('')}</optgroup>` : ''}`; $('#project').value = idea ? IDEA : (projectOf(repo) ?? (repo === undefined || m.rooms ? null : rooms.find((p) => !tower.suites.some((u) => u.repo === p.repo))) ?? rooms[0] ?? kitchen[0] ?? { id: IDEA }).id; // empty office: offer a project that has no floor
   $('#kind').innerHTML = office.types.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join(''); const type = tower.bench.find((b) => b.id === hiring.temp)?.type; $('#kind').value = office.types.some((t) => t.id === type) ? type : office.types.find((t) => t.default)?.id ?? office.types[0].id;
-  put($('#task'), $('#newname').value = ''); $('#hireerr').hidden = $('#tip').hidden = true; $('#hire').hidden = false; seats();
+  put($('#task'), $('#newname').value = ''); $('#hireerr').hidden = $('#tip').hidden = true; $('#hire').hidden = false; seats(); if (at && chosen().spaces.some((w) => w.id === at.space)) { $('#space').value = at.space; nameRow(); }
   // Sit just above or below the floor they were dropped on, so you can still see it.
   const h = $('#hire'), f = $('#floor').getBoundingClientRect(), top = spot ? f.top + (tower.bases[spot.f] + 14) * tower.s - $('#floor').scrollTop : (f.height - h.offsetHeight) / 2; h.style.top = `${Math.max(12, Math.min(innerHeight - h.offsetHeight - 12, top + h.offsetHeight > innerHeight - 12 && spot ? top - 100 * tower.s - h.offsetHeight : top))}px`; h.style.left = `${Math.max(12, f.left + (f.width - h.offsetWidth) / 2)}px`; $('#task').focus();
 }
@@ -340,33 +351,33 @@ async function hireNow() {
   if (!await settled() || !hiring) return;
   const p = chosen(), space = p.spaces.find((w) => w.id === $('#space').value), type = $('#kind').value, task = $('#task').value.trim(), name = space?.name ?? ($('#newname').value.trim() || suggest()), a = tower.actors.get(hiring.temp), human = type === 'claude', look = a && human === a.ch < 11 ? a.ch : human ? Math.random() * 11 | 0 : 11;
   if (!space && !/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,59}$/u.test(name)) { $('#hireerr').hidden = false; $('#hireerr').textContent = 'Use letters, numbers, spaces, dots or dashes for the name.'; return $('#newname').focus(); }
-  const key = `hire:${crypto.randomUUID()}`, h = { key, repo: p.repo, workspace: name, type, ch: look, at: Date.now() }, label = tower.roomOf(p.repo).label, back = { p: p.id, space: space?.id ?? '', task, name: $('#newname').value, type }, idea = p.id === IDEA;
+  const key = `hire:${crypto.randomUUID()}`, h = { key, repo: p.repo, space: space?.id ?? null, workspace: name, type, ch: look, at: Date.now() }, label = tower.roomOf(p.repo).label, back = { p: p.id, space: space?.id ?? '', task, name: $('#newname').value, type }, idea = p.id === IDEA;
   mine.set(key, h); tower.adopt(hiring.temp, key, look); closeHire(true); onState(); toast(idea ? 'Your idea is cooking in the kitchen' : `${name} is joining ${label}`);
   try { await (idea ? call('idea', { key, type, task: withPaths(task), ch: look }) : call('hire', { key, project: p.id, space: space?.id ?? null, name, type, task: withPaths(task), ch: look })); setTimeout(() => { mine.delete(key); onState(); }, 5000); }
   catch (e) { mine.delete(key); hires = hires.filter((x) => x.key !== key); onState(); toast(`Could not start ${name}: ${e.message}`, () => { openHire({ repo: idea ? '~kitchen' : p.repo }); put($('#task'), back.task); $('#newname').value = back.name; $('#kind').value = back.type; $('#space').value = back.space; nameRow(); }, 'Try again'); }
 }
 // ---- how a floor looks: name, colour, furniture and logo. Changes show in the tower while you choose, and are kept when you save ----
 let trying = null, before = null;
-const look = (cfg, { repo, look: l }) => { const shared = (cfg.kitchen?.projects ?? []).filter((r) => r !== repo); return { ...cfg, rooms: { ...cfg.rooms, [repo]: { ...cfg.rooms[repo], ...l } }, kitchen: { ...cfg.kitchen, projects: l.kitchen ? [...shared, repo] : shared } }; };
+const look = (cfg, { repo, look: l }) => { if (isRoom(repo)) return { ...cfg, spaces: { ...cfg.spaces, [repo]: { ...cfg.spaces?.[repo], ...l } } }; const shared = (cfg.kitchen?.projects ?? []).filter((r) => r !== repo); return { ...cfg, rooms: { ...cfg.rooms, [repo]: { ...cfg.rooms[repo], ...l } }, kitchen: { ...cfg.kitchen, projects: l.kitchen ? [...shared, repo] : shared } }; };
 const option = (value, text) => `<option value="${esc(value)}">${esc(text)}</option>`;
 function openRoom(repo) {
-  const list = floorsFirst(); if (!list.length) return toast('Still reading the project list from Orca. Try again in a moment.'); closeHire(); closeRoom(); if (sel) select(null);
-  $('#roomrepo').innerHTML = list.map((p) => option(p.repo, tower.roomOf(p.repo).label)).join(''); $('#roomrepo').value = repo && projectOf(repo) ? repo : (list.find((p) => tower.kitchenHas(p.repo)) ?? list[0]).repo;
+  const rooms = view().rooms, list = rooms ? [...homes.keys()].map((repo) => ({ repo })) : floorsFirst(); if (!list.length) return toast(rooms ? 'No rooms yet. Each workspace gets one when its first thread starts.' : 'Still reading the project list from Orca. Try again in a moment.'); closeHire(); closeRoom(); if (sel) select(null);
+  $('#roomrepo').innerHTML = list.map((p) => option(p.repo, tower.roomOf(p.repo).label)).join(''); $('#roomkitchen').parentElement.hidden = rooms; $('#roomwhich').textContent = rooms ? 'Room' : 'Project'; $('#roomrepo').value = repo && list.some((p) => p.repo === repo) ? repo : (list.find((p) => tower.kitchenHas(p.repo)) ?? list[0]).repo;
   $('#roomtheme').innerHTML = Object.entries(THEMES).map(([id, t]) => option(id, t.name)).join(''); $('#roomlogo').innerHTML = option('', 'First letter') + Object.keys({ ...LOGOS, ...config.logos }).map((id) => option(id, cap(id))).join('');
   $('#room').hidden = false; $('#tip').hidden = true; fillRoom(); const h = $('#room'), f = $('#floor').getBoundingClientRect(); h.style.top = `${Math.max(12, (innerHeight - h.offsetHeight) / 2)}px`; h.style.left = `${Math.max(12, f.right - h.offsetWidth - 24)}px`; $('#roomname').focus();
 }
 function fillRoom() {
-  if (before) config = before; before = config; trying = null; const repo = $('#roomrepo').value, r = tower.roomOf(repo), own = !!config.rooms[repo]?.floor && !config.rooms[repo]?.theme; tower.update(views, config);
-  $('#roomh').textContent = `${r.label}: the floor`; $('#roomname').value = r.label; $('#roomkitchen').checked = tower.kitchenHas(repo); $('#roomstar').checked = !!r.star; $('#roomkeep').checked = !!r.keep; $('#roomerr').hidden = true;
+  if (before) config = before; before = config; trying = null; onState(); const repo = $('#roomrepo').value, r = tower.roomOf(repo), own = !!config.rooms[repo]?.floor && !config.rooms[repo]?.theme;
+  $('#roomh').textContent = `${r.label}: the ${isRoom(repo) ? 'room' : 'floor'}`; $('#roomname').value = r.label; $('#roomkitchen').checked = tower.kitchenHas(repo); $('#roomstar').checked = !!r.star; $('#roomkeep').checked = !!r.keep; $('#roomerr').hidden = true;
   $('#roomtheme option[value=""]')?.remove(); if (config.rooms[repo]?.floor) $('#roomtheme').insertAdjacentHTML('afterbegin', option('', 'Its own set')); $('#roomtheme').value = own ? '' : r.theme; $('#roomlogo option[value="~"]')?.remove(); if (Array.isArray(r.logo)) $('#roomlogo').insertAdjacentHTML('afterbegin', option('~', 'Its own logo')); $('#roomlogo').value = Array.isArray(r.logo) ? '~' : r.logo ?? '';
   $('#roomcolors').querySelectorAll('input').forEach((i) => i.remove()); for (const c of [...new Set([r.color, ...COLORS])]) $('#roomcolors').insertAdjacentHTML('beforeend', `<input type="radio" name="color" value="${c}" aria-label="Color ${c}" style="background:${c}" ${c === r.color ? 'checked' : ''}>`);
 }
-function chosenLook() { const l = { label: $('#roomname').value.trim(), color: $('#roomcolors input:checked').value, theme: $('#roomtheme').value, logo: $('#roomlogo').value, kitchen: $('#roomkitchen').checked, star: $('#roomstar').checked, keep: $('#roomkeep').checked }; if (l.logo === '~') delete l.logo; return l; }
+function chosenLook() { const l = { label: $('#roomname').value.trim(), color: $('#roomcolors input:checked').value, theme: $('#roomtheme').value, logo: $('#roomlogo').value, kitchen: $('#roomkitchen').checked, star: $('#roomstar').checked, keep: $('#roomkeep').checked }; if (l.logo === '~') delete l.logo; if (isRoom($('#roomrepo').value)) { delete l.kitchen; if (!before?.spaces?.[$('#roomrepo').value]?.label && l.label === homes.get($('#roomrepo').value)?.name) delete l.label; } return l; } // a room you did not rename keeps following its work
 function tryRoom() { const l = chosenLook(); if (!l.label) delete l.label; trying = { repo: $('#roomrepo').value, look: l }; config = look(before, trying); onState(); }
 function closeRoom(saved) { if ($('#room').hidden) return false; $('#room').hidden = true; if (!saved && before) config = before; trying = before = null; document.activeElement?.blur?.(); onState(); return true; }
 async function saveRoom(l) {
-  const repo = $('#roomrepo').value, name = l?.label ?? tower.roomOf(repo).label; if (l && !l.label) { $('#roomerr').hidden = false; $('#roomerr').textContent = 'Give the floor a name.'; return $('#roomname').focus(); }
-  try { await call('room', { repo, look: l }); if (l) config = look(before, { repo, look: l }); else if (isDemo) { config = { ...before, rooms: { ...before.rooms, [repo]: original.rooms[repo] ?? design(repo) }, kitchen: original.kitchen }; } closeRoom(true); toast(l ? `${name} saved` : `${name} has its original look back`); }
+  const repo = $('#roomrepo').value, name = l?.label ?? tower.roomOf(repo).label; if (l && !$('#roomname').value.trim()) { $('#roomerr').hidden = false; $('#roomerr').textContent = 'Give it a name.'; return $('#roomname').focus(); }
+  try { await call('room', { repo, look: l }); if (l) config = look(before, { repo, look: l }); else if (isDemo) config = isRoom(repo) ? { ...before, spaces: { ...before.spaces, [repo]: undefined } } : { ...before, rooms: { ...before.rooms, [repo]: original.rooms[repo] ?? design(repo) }, kitchen: original.kitchen }; closeRoom(true); toast(l ? `${name} saved` : `${name} has its original look back`); }
   catch (e) { $('#roomerr').hidden = false; $('#roomerr').textContent = `Not saved: ${e.message}`; }
 }
 let original = null;
@@ -382,6 +393,23 @@ addEventListener('keydown', (e) => { if (typeOn && e.key !== 'Escape' && !(holdi
 
 const notice = (t) => { $('#notice').hidden = !t; $('#notice').textContent = t ?? ''; };
 await tower.load(); try { if (!isDemo) tower.pool = new Bench(JSON.parse(pref('bench'))); } catch { /* start with new faces */ }
-if (isDemo) { config = original = demoConfig(await (await fetch('/office.config.json')).json()); call = demo((a, left) => onState(structuredClone(a), config, { office: demoOffice(config), left: structuredClone(left) })).call; }
-else { const es = new EventSource(`/api/events?token=${token}`); es.onmessage = (e) => { const d = JSON.parse(e.data); notice(d.error ? `Orca: ${d.error}` : d.problem); onState(d.agents, d.config, d); }; es.onerror = () => notice('Lost the tower server. Restart it, then reload this page.'); }
+// ---- getting in: your private link, or a one-time code, is swapped for the server's token. This browser then remembers the key. ----
+// The key only goes to a server that proves it already knows it: while the tower is down, another program could answer on its port.
+async function proven(key) {
+  const hex = (b) => [...b].map((n) => n.toString(16).padStart(2, '0')).join(''), nonce = hex(crypto.getRandomValues(new Uint8Array(12))), bytes = (t) => new TextEncoder().encode(t), k = await crypto.subtle.importKey('raw', bytes(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mine = hex(new Uint8Array(await crypto.subtle.sign('HMAC', k, bytes(`tower:${nonce}`)))); return (await (await fetch(`/api/hello?nonce=${nonce}`)).json()).proof === mine;
+}
+async function unlock() {
+  const h = new URLSearchParams(location.hash.slice(1)), ask = async (b) => { if (b.key && !await proven(b.key)) return false; const r = await fetch('/api/unlock', { method: 'POST', body: JSON.stringify(b) }); if (!r.ok) return false; const j = await r.json(); token = j.token; pref('key', j.key); return true; };
+  if (h.has('key') || h.has('code')) { history.replaceState(null, '', location.pathname + location.search); if (await ask(h.get('code') ? { code: h.get('code') } : { key: h.get('key') })) return true; } return !!pref('key') && ask({ key: pref('key') });
+}
+function listen() {
+  const es = new EventSource(`/api/events?token=${token}`); es.onmessage = (e) => { const d = JSON.parse(e.data); notice(d.error ? `Orca: ${d.error}` : d.problem); onState(d.agents, d.config, d); };
+  es.onerror = () => { es.close(); notice('Lost the tower server. This page carries on by itself once it is back. To start it, run: npm run open'); const again = setInterval(async () => { try { const ok = await unlock(); clearInterval(again); if (ok) listen(); else lockedOut(); } catch { /* still away */ } }, 2000); };
+}
+function lockedOut() { notice(null); $('#locked').hidden = false; $('#lockkey').focus(); }
+$('#locked').onsubmit = async (e) => { e.preventDefault(); const t = $('#lockkey').value.trim(); location.hash = `key=${t.split('key=').pop()}`; if (await unlock().catch(() => false)) { $('#locked').hidden = true; $('#lockkey').value = ''; listen(); } else $('#lockerr').hidden = false; };
+const params = new URLSearchParams(location.search), inside = await unlock().catch(() => false); focus = params.get('project') || (isDemo ? null : pref('project')) || null;
+if (isDemo) { const one = params.get('demo') === 'one'; config = original = demoConfig(await (await fetch('/office.config.json', { headers: { 'X-Office-Token': token ?? '' } })).json(), one); call = demo((a, left) => onState(structuredClone(a), config, { office: demoOffice(config, one), left: structuredClone(left) }), one).call; }
+else if (inside) listen(); else lockedOut();
 globalThis.__tower = { tower, select, line, get views() { return views; }, get all() { return all; }, get sel() { return sel; } };

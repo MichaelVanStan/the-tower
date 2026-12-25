@@ -36,7 +36,7 @@ export class Tower extends Office {
   release(id) { const a = this.actors.get(id); if (a) { a.hold = null; a.bound = 0; this.assign(); } }
   layout() {
     const box = this.c.parentElement, cw = box.clientWidth, ch = box.clientHeight; if (!cw || !ch || !this.config.rooms) return;
-    const by = new Map(), away = this.away = new Map(); for (const v of [...this.views].sort(oldest)) { if (!by.has(v.repo)) by.set(v.repo, []); if (v.place === 'lounge') away.set(v.repo, (away.get(v.repo) ?? 0) + 1); else by.get(v.repo).push(v); } // whoever is in the staff room keeps no desk, but their project keeps its floor
+    const by = new Map(), away = this.away = new Map(); for (const v of [...this.views].sort(oldest)) { if (v.homeless) continue; if (!by.has(v.repo)) by.set(v.repo, []); if (v.place === 'lounge') away.set(v.repo, (away.get(v.repo) ?? 0) + 1); else by.get(v.repo).push(v); } // whoever is in the staff room keeps no desk, but their project keeps its floor
     const own = this.config.ownFloorFromThreads ?? 3, floors = [], small = [], loose = [], seen = this.visited(), wait = []; this.pend = [];
     const unit = (repo, part) => { const up = part.some((v) => this.up(v)), move = seen.has(repo) || part.some((v) => this.stirring(v)), held = this.opened === repo; if (up && held) this.opened = null; if (move && !up && !held) wait.push({ repo, part }); return { repo, k: 0, part, open: up || move || held || this.config.foldQuietFloors === false, held: held && !up }; };
     for (const [repo, vs] of by) if (this.kitchenHas(repo)) loose.push(...vs);

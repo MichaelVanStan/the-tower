@@ -5,9 +5,15 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server.mjs",
+    "open": "node launch.mjs",
+    "stop": "node launch.mjs stop",
+    "restart": "node launch.mjs restart",
+    "startup": "node launch.mjs startup",
     "test": "node --test test/*.test.mjs",
     "voice": "node voice/setup.mjs",
     "guard": "git config core.hooksPath .githooks",

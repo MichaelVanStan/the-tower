@@ -1,6 +1,8 @@
 {
   "title": "The Tower",
   "animations": "system",
+  "floors": "auto",
+  "openOrca": true,
   "foldQuietFloors": true,
   "staffRoomAfterHours": 1,
   "sleepAfterHours": 12,

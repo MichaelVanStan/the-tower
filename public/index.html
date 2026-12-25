@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="office-token" content="__TOKEN__"><meta name="office-system" content="__SYSTEM__"><title>The Tower</title><link rel="stylesheet" href="style.css"></head>
+<meta name="office-system" content="__SYSTEM__"><title>The Tower</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <main id="floor"><canvas id="pent" aria-hidden="true" hidden></canvas><canvas id="office" aria-label="The tower. Every agent is also listed in the panel."></canvas>
   <div id="tip" hidden></div><div id="notice" role="status" hidden></div></main>
@@ -25,15 +25,20 @@
   <p id="hireerr" role="alert" hidden></p>
   <div class="foot"><button class="go" type="submit">Start work</button><button type="button" id="hiremic">Talk (`)</button><button type="button" id="hirecancel">Cancel (Esc)</button></div></form>
 <form id="room" hidden aria-labelledby="roomh"><h1 id="roomh"></h1>
-  <label for="roomrepo">Project</label><select id="roomrepo"></select>
+  <label for="roomrepo" id="roomwhich">Project</label><select id="roomrepo"></select>
   <label for="roomname">Name on the sign</label><input id="roomname" maxlength="40" autocomplete="off">
   <fieldset id="roomcolors"><legend>Color of the floor and shirts</legend></fieldset>
   <div class="pair even"><div><label for="roomtheme">Furniture</label><select id="roomtheme"></select></div><div><label for="roomlogo">Logo on the shirts</label><select id="roomlogo"></select></div></div>
   <label class="tick"><input type="checkbox" id="roomkitchen">No floor of its own: its threads sit in the kitchen</label>
-  <label class="tick"><input type="checkbox" id="roomstar">Goes ahead of other projects when both need me</label>
+  <label class="tick"><input type="checkbox" id="roomstar">Goes ahead of the others when both need me</label>
   <label class="tick"><input type="checkbox" id="roomkeep">Never pack its threads away</label>
   <p id="roomerr" role="alert" hidden></p>
   <div class="foot"><button class="go" type="submit">Save</button><button type="button" id="roomreset">Original look</button><button type="button" id="roomcancel">Cancel (Esc)</button></div></form>
 <div id="toast" role="status" hidden></div>
+<form id="locked" hidden aria-labelledby="lockh"><div><h2 id="lockh">This browser has no key yet</h2>
+  <p>The tower can type into your agents, so it opens only with your private link. Each browser needs it once.</p>
+  <p>In the tower's folder, run <code>npm run open</code>. Or paste the link or key that <code>npm start</code> printed:</p>
+  <label for="lockkey">Link or key</label><input id="lockkey" type="password" autocomplete="off"><p id="lockerr" role="alert" hidden>That key does not fit this tower.</p>
+  <div class="foot"><button class="go" type="submit">Open the tower</button><a href="/?demo=1">See the demo instead</a></div></div></form>
 <script type="module" src="app.js"></script>
 </body></html>

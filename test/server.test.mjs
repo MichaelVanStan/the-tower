@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 import { spawn } from 'node:child_process';
 
-const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tower test ')), PORT = 4391, URL_ = `http://localhost:${PORT}`, mine = path.join(DIR, 'settings.json'); let server, token, log = '';
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tower test ')), PORT = 4391, URL_ = `http://localhost:${PORT}`, mine = path.join(DIR, 'settings.json'); let server, token, key, log = '';
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`Timed out. Server said: ${log}`); await new Promise((ok) => setTimeout(ok, 100)); } };
 async function state(good) { // the next state the page would get that fits
-  const stop = new AbortController(), r = await fetch(`${URL_}/api/events?token=${token}`, { signal: stop.signal }); let text = '';
-  try { for await (const part of r.body) { text += Buffer.from(part).toString(); const all = text.split('\n\n'); text = all.pop(); for (const m of all) { const d = JSON.parse(m.slice(6)); if (good(d)) return d; } } } finally { stop.abort(); }
+  const stop = new AbortController(), late = setTimeout(() => stop.abort(new Error('The page never got the expected state')), 20000), r = await fetch(`${URL_}/api/events?token=${token}`, { signal: stop.signal }); let text = '';
+  try { for await (const part of r.body) { text += Buffer.from(part).toString(); const all = text.split('\n\n'); text = all.pop(); for (const m of all) { const d = JSON.parse(m.slice(6)); if (good(d)) return d; } } } finally { clearTimeout(late); stop.abort(); }
 }
+const unlock = (body) => fetch(`${URL_}/api/unlock`, { method: 'POST', body: JSON.stringify(body) });
 const post = (name, body, t = token) => fetch(`${URL_}/api/${name}`, { method: 'POST', headers: { 'X-Office-Token': t }, body: JSON.stringify(body) });
 const raw = (p, headers = {}) => new Promise((ok, fail) => http.get({ host: '127.0.0.1', port: PORT, path: p, headers: { host: `localhost:${PORT}`, ...headers } }, (r) => { let b = ''; r.on('data', (d) => { b += d; }).on('end', () => ok({ code: r.statusCode, body: b })); }).on('error', fail));
 
@@ -18,7 +19,7 @@ before(async () => {
   fs.writeFileSync(path.join(DIR, 'logos.json'), JSON.stringify({ mylogo: Array(9).fill('w'.repeat(9)) }));
   const fake = new URL('./fake-orca.mjs', import.meta.url).href, env = { ...process.env, PORT, OFFICE_DATA: DIR, ORCA_BIN: process.execPath, NODE_OPTIONS: `--import=${fake}`, CLAUDE_BIN: 'no-such-command' };
   server = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'server.mjs')], { env }); for (const s of [server.stdout, server.stderr]) s.on('data', (d) => { log += d; });
-  token = (await until(async () => (await (await fetch(URL_)).text()).match(/office-token" content="(\w{48})"/)))[1];
+  await until(async () => (await fetch(URL_)).ok); key = fs.readFileSync(path.join(DIR, 'key'), 'utf8'); token = (await (await unlock({ key })).json()).token;
 });
 after(() => { server.kill(); setTimeout(() => fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 5 }), 200); });
 
@@ -48,6 +49,19 @@ test('says what you last asked in a thread', async () => {
 test('refuses other hosts, other sites and calls without the token', async () => {
   assert.equal((await raw('/', { host: 'evil.example' })).code, 403); assert.equal((await raw('/', { origin: 'http://evil.example' })).code, 403); assert.equal((await post('screen', { terminal: 'term_1' }, 'wrong')).status, 401);
 });
+test('opens only for a browser that has the key', async () => {
+  assert.ok(!(await (await fetch(URL_)).text()).includes(token)); assert.equal((await unlock({ key: 'wrong' })).status, 401); assert.equal((await unlock({})).status, 401); assert.equal((await fetch(`${URL_}/api/events?token=`)).status, 401);
+  assert.ok(log.includes(`/#key=${key}`)); if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(DIR, 'key')).mode & 0o77, 0);
+  const plain = await (await fetch(`${URL_}/office.config.json`)).json(); assert.deepEqual(plain.rooms, {}); assert.equal(plain.logos, undefined); assert.equal(plain.spaces, undefined);
+});
+test('a code from the launcher opens one browser, once', async () => {
+  const { code } = await (await post('code', {})).json(); assert.equal((await post('code', {}, 'wrong')).status, 401); assert.equal((await (await unlock({ code })).json()).token, token); assert.equal((await unlock({ code })).status, 401);
+});
+test('a workspace has its own look, for when one project fills the tower', async () => {
+  const d = await state((x) => Object.keys(x.config.spaces).length === 2), room = Object.keys(d.config.spaces).find((k) => d.config.spaces[k].of === 'alpha'); assert.ok(room); assert.equal(d.config.spaces[room].label, undefined);
+  assert.equal((await post('room', { repo: room, look: { label: 'My idea', theme: 'studio' } })).status, 200); assert.equal((await post('room', { repo: 'room:made up', look: { label: 'x' } })).status, 500);
+  assert.equal((await state((x) => x.config.spaces[room].label)).config.spaces[room].theme, 'studio'); assert.equal((await post('room', { repo: room, look: null })).status, 200); assert.ok(await state((x) => !x.config.spaces[room].label));
+});
 test('never serves private files', async () => {
-  for (const p of ['/private/settings.json', '/../private/settings.json', '/%2e%2e/private/settings.json', '/..%5cprivate%5csettings.json', '/concepts/../../private/settings.json', '/server.mjs']) assert.equal((await raw(p)).code, 404, p);
+  for (const p of ['/private/settings.json', '/../private/settings.json', '/%2e%2e/private/settings.json', '/..%5cprivate%5csettings.json', '/concepts/../../private/settings.json', '/server.mjs', '/private/key', '/../private/key']) assert.equal((await raw(p)).code, 404, p);
 });

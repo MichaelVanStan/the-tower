@@ -1,16 +1,18 @@
 // Local bridge between Orca and the office page. No dependencies: `node server.mjs`.
-// It listens on this machine only. Because it can type into agents that run without permission
-// prompts, every API call needs a per-launch token, a local Host header and a same-origin Origin.
+// It listens on this machine only. Because it can type into agents that run without permission prompts, every API call needs
+// a per-launch token, a local Host header and a same-origin Origin. The page gets that token only with your key (lock.mjs).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { ROOT, PRIVATE as DATA, settings, problem } from './private.mjs';
+import { ROOT, PRIVATE as DATA, settings, defaults, problem } from './private.mjs';
 import { orcaIn } from './orca.mjs';
+import { Lock } from './lock.mjs';
 import { ThreadStore } from './threads.mjs';
 import { Hires } from './hires.mjs';
 import { Leaving } from './leaving.mjs';
 import { Rooms } from './rooms.mjs';
+import { roomKey } from './public/one.js';
 import { Ideas } from './ideas.mjs';
 import { lastAsks, trailingQuestion } from './asked.mjs';
 import { transcribe } from './voice/voice.mjs';
@@ -20,7 +22,7 @@ const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 2500;
 const orca = orcaIn(20000);
 
-const threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca);
+const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0;
 const clients = new Set();
 let lastSent = '';
@@ -30,7 +32,7 @@ function normalise(worktrees) {
   for (const w of worktrees) for (const a of w.agents ?? []) {
     const msg = a.lastAssistantMessage ?? '', over = a.state === 'working' && (a.workingMode === 'monitoring' || a.mainAgent?.state === 'done'); // Orca says working, but the agent has stopped and only a background job is running
     agents.push({
-      id: a.paneKey, terminal: a.address ?? null, session: a.orcaSessionId ?? null, workspaceId: w.worktreeId, path: w.path, repo: w.repo,
+      id: a.paneKey, terminal: a.address ?? null, session: a.orcaSessionId ?? null, workspaceId: w.worktreeId, main: !!w.isMainWorktree, path: w.path, repo: w.repo,
       workspace: w.displayName, branch: (w.branch ?? '').replace('refs/heads/', ''), type: a.agentType,
       title: a.conversationName ?? null, state: a.state, monitoring: over,
       tool: a.toolName ?? null, toolInput: typeof a.toolInput === 'string' ? a.toolInput.slice(0, 200) : null,
@@ -44,8 +46,8 @@ function normalise(worktrees) {
 }
 // Where a new worker can go: every project Orca knows, with the workspaces it already has.
 async function list() { if (Date.now() - listedAt < 60000) return; listedAt = Date.now(); try { const [r, a] = await Promise.all([orca('repo', 'list'), orca('agent', 'installed')]); repos = r.repos; types = a.agents; } catch { listedAt = Date.now() - 50000; } }
-const office = () => ({ projects: repos.map((r) => ({ id: r.id, repo: r.displayName, git: r.kind === 'git', spaces: spaces.filter((w) => w.repoId === r.id && !w.isArchived).map((w) => ({ id: w.worktreeId, name: w.displayName, agents: w.agents?.length ?? 0 })) })), types: types.map(({ id, name, default: d }) => ({ id, name, default: d })), ideas: { repo: ideas.name(repos, settings()), folder: ideas.folder(settings()) } });
-const config = () => rooms.merge(ideas.merge(repos, settings())); // the settings, plus what was designed or changed in the page
+const office = () => ({ projects: repos.map((r) => ({ id: r.id, repo: r.displayName, git: r.kind === 'git', spaces: spaces.filter((w) => w.repoId === r.id && !w.isArchived).map((w) => ({ id: w.worktreeId, name: w.displayName, main: !!w.isMainWorktree, agents: w.agents?.length ?? 0 })) })), types: types.map(({ id, name, default: d }) => ({ id, name, default: d })), ideas: { repo: ideas.name(repos, settings()), folder: ideas.folder(settings()) } });
+const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: nooks.merge({ rooms: {} }).rooms }); // the settings, plus what was designed or changed in the page
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
 function push(force) {
   const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: threads.note(a), about: threads.about(a) })), error: state.error, problem: problem(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
@@ -58,7 +60,7 @@ async function poll() {
   if (polling) return; polling = true;
   try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); }
   catch (e) { state.error = String(e.message).slice(0, 300); }
-  polling = false; try { rooms.meet(projects(), ideas.merge(repos, settings())); push(); } catch (e) { console.error('config error:', e.message); }
+  polling = false; try { rooms.meet(projects(), ideas.merge(repos, settings())); nooks.meet(state.agents.filter((a) => (!a.main || a.title) && a.repo !== ideas.name(repos, settings())).map((a) => ({ key: roomKey(a), name: a.main ? a.title : a.workspace, of: a.repo }))); push(); } catch (e) { console.error('config error:', e.message); }
 }
 setInterval(() => clients.size && poll(), POLL_MS);
 
@@ -92,7 +94,10 @@ const actions = {
   unclear: ({ terminal }) => leaving.unclear(known(terminal)),
   leave: ({ terminal, force, ch }) => leaving.leave(known(terminal), force === true, ch, threads.about(known(terminal))),
   rehire: (b) => leaving.rehire(b, office(), orcaIn(180000), () => state.agents, () => push()),
-  room: (b) => rooms.set(b, projects(), settings().logos),
+  room: (b) => String(b.repo).startsWith('room:') ? nooks.set(b, state.agents.map(roomKey), settings().logos) : rooms.set(b, projects(), settings().logos),
+  // For the launcher: a code that opens the page once, how many pages are open, and a way to stop.
+  code: async () => ({ code: lock.code(), pages: clients.size, pid: process.pid }),
+  quit: async () => { setTimeout(() => process.exit(0), 150); return { bye: true }; },
   async open({ terminal }) { await orca('terminal', 'switch', '--terminal', terminal); return { opened: true }; },
   // Opened, done, later or re-sorted. Opening a thread here also clears its unread dot in Orca.
   async mark({ terminal, what, until, need }) {
@@ -120,6 +125,11 @@ const server = http.createServer(async (req, res) => {
   if (req.headers.origin && !hosts.some((h) => req.headers.origin === `http://${h}`)) return reply(403, { error: 'Wrong origin' });
   const url = new URL(req.url, 'http://localhost');
 
+  if (url.pathname === '/api/hello') return reply(200, { proof: lock.prove(String(url.searchParams.get('nonce')).slice(0, 100)) });
+  if (url.pathname === '/api/unlock') {
+    if (req.method !== 'POST') return reply(404, { error: 'Not found' });
+    try { const b = JSON.parse((await bytes(req, 1000, 'Too large')).toString()); return lock.fits(b.key) || lock.redeem(b.code) ? reply(200, { token: TOKEN, key: lock.key }) : reply(401, { error: 'That key does not fit' }); } catch { return reply(400, { error: 'Bad request' }); }
+  }
   if (url.pathname === '/api/events') {
     if (!same(url.searchParams.get('token'))) return reply(401, { error: 'Reload the page' });
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
@@ -145,18 +155,18 @@ const server = http.createServer(async (req, res) => {
     try {
       let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1e5) throw new Error('Too large'); }
       const input = JSON.parse(raw);
-      if (![actions.hire, actions.idea, actions.rehire, actions.room].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
+      if (![actions.hire, actions.idea, actions.rehire, actions.room, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
       const out = await act(input); if (act === actions.mark || act === actions.room) push(); else if (![actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
       return reply(200, out);
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
   }
-  if (url.pathname === '/office.config.json') return reply(200, config());
+  if (url.pathname === '/office.config.json') return reply(200, same(req.headers['x-office-token']) ? config() : defaults()); // without the key, only what everyone has
   const base = url.pathname.startsWith('/concepts/') ? path.join(ROOT, 'art') : path.join(ROOT, 'public');
   const file = path.normalize(path.join(base, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
   if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return reply(404, 'Not found', 'text/plain');
   let body = fs.readFileSync(file);
-  if (file.endsWith('index.html')) body = body.toString().replace('__TOKEN__', TOKEN).replace('__SYSTEM__', process.platform);
+  if (file.endsWith('index.html')) body = body.toString().replace('__SYSTEM__', process.platform);
   reply(200, body, TYPES[path.extname(file)] ?? 'application/octet-stream');
 });
-server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. If the tower is already running, open http://localhost:${PORT}. Otherwise choose another port with PORT.` : e.message); process.exit(1); });
-server.listen(PORT, '127.0.0.1', () => console.log(`Office open at http://localhost:${PORT}  (demo: /?demo=1, concepts: /concepts.html)`));
+server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. If the tower is already running, open http://localhost:${PORT}. Otherwise choose another port with PORT.` : e.message); process.exit(e.code === 'EADDRINUSE' ? 98 : 1); });
+server.listen(PORT, '127.0.0.1', () => console.log(`The tower is running. Open it with your private link, which each browser needs only once:\n\n  http://localhost:${PORT}/#key=${lock.key}\n\nDemo, no key needed: http://localhost:${PORT}/?demo=1`));

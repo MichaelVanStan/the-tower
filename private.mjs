@@ -13,8 +13,9 @@ function read(file) {
   catch (e) { wrong.set(file, `${path.basename(file)} has a mistake in it, so the last good version is in use: ${e.message}`.slice(0, 300)); return good.get(file) ?? {}; }
 }
 // The shared defaults, with yours on top. `rooms` and `kitchen` are merged one entry at a time.
+export const defaults = () => read(path.join(ROOT, 'office.config.json'));
 export function settings() {
-  const base = read(path.join(ROOT, 'office.config.json')), mine = read(path.join(PRIVATE, 'settings.json'));
+  const base = defaults(), mine = read(path.join(PRIVATE, 'settings.json'));
   return { ...base, ...mine, rooms: { ...plain(base.rooms), ...plain(mine.rooms) }, kitchen: { ...plain(base.kitchen), ...plain(mine.kitchen) }, logos: read(path.join(PRIVATE, 'logos.json')) };
 }
 export const problem = () => [...wrong.values()][0] ?? null;

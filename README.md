@@ -1,20 +1,65 @@
 # The Tower
 
-A pixel-art view of every coding agent you run in [Orca](https://github.com/stablyai/orca). Each project is a floor, and agents who need you line up in your penthouse, next to a board of what is important, upcoming and to read. Orca stays the engine; this page reads its state and sends your replies. `docs/PRD.md` explains how it decides what comes first.
+A pixel-art view of every coding agent you run in [Orca](https://github.com/stablyai/orca). Each project is a floor, and agents who need you line up in your penthouse, next to a board of what is important, upcoming and to read. Only have one project? Then each idea gets a room of its own.
+
+![The tower: a floor for each project, and the agents who need you in the penthouse](docs/pictures/tower.png)
+
+Click someone to read what they did, answer, or type in their terminal. Orca stays the engine; this page reads its state and sends your replies.
+
+![A thread, with your last message on top and what the agent needs below](docs/pictures/thread.png)
 
 ## Start
 
 You need [Node](https://nodejs.org) 20 or newer and Orca, open and running. Works on Windows; Mac and Linux are new and less tested.
 
-    npm start        then open http://localhost:4317
+Copy this page's address, or that of your own fork, and:
 
-There is nothing to install first. To look around without Orca or agents, open http://localhost:4317/?demo=1.
+    git clone ADDRESS
+    cd the-tower
+    npm run open
+
+This starts the tower out of sight and opens it in your browser. There is nothing to install first.
+
+| Command | What it does |
+|---|---|
+| `npm run open` | Starts the tower if it is not running, and opens it |
+| `npm run startup` | Does that each time you sign in, and opens Orca too. `npm run startup -- off` undoes it |
+| `npm run stop`, `npm run restart` | Stops it, or starts it again after an update. Open pages carry on by themselves |
+| `npm start` | Runs it in this terminal instead, and prints your private link |
+
+To look around without Orca or agents, add `/?demo=1` to the address, or `/?demo=one` for a single project.
 
 - **Sorting** what agents say uses Claude Haiku through your own Claude Code login. Without Claude Code, the tower only looks for a question at the end.
 - **Voice** is optional: `npm run voice` sets it up on this computer. It needs Python 3.10 to 3.14 and downloads about 2 GB, or 3.5 GB with an NVIDIA card. Without a card, `VOICE_MODEL=small npm run voice` is faster but makes more mistakes; start the tower with the same `VOICE_MODEL`.
 - **If Orca is not found**, set `ORCA_BIN` to where its command is. `PORT` changes the port, `CLAUDE_BIN` the Claude command.
 
-**Safety.** The tower can type into your agents, so it only answers this computer. Do not put it on a network or behind a tunnel, and do not run it on a computer where other people have accounts: anyone signed in there could open it. To sort a finished thread, its title, the last thing you asked and the agent's last message go to Claude. The tower sends nothing else anywhere.
+**Safety.** The tower can type into your agents, so it only answers this computer, and only a browser that has your key. `npm run open` lets your browser in; after that it remembers. For another browser, use the private link that `npm start` prints, and never share that link. To lock out every browser, run `npm run stop`, delete `private/key`, then run `npm run open`. Do not put the tower on a network or behind a tunnel. To sort a finished thread, its title, the last thing you asked and the agent's last message go to Claude. The tower sends nothing else anywhere.
+
+## One project, or many
+
+With several projects, each has a floor. With one, its floors are your threads and ideas: every workspace is a room, and so is every thread in the project's main folder. The room is named after the work, and you can give it your own name, color, furniture and logo. Start a new worker and a new room opens.
+
+![One game, with a room for each idea](docs/pictures/one.png)
+
+The tower picks this by itself. To look at one of several projects this way, choose it under **Show** in the side panel, or open `/?project=NAME`. A line there says when other projects need you. `"floors": "threads"` always gives every workspace a room, `"projects"` never does.
+
+## Make it your own
+
+1. Press **Fork** on GitHub, then clone your fork and start it as above.
+2. Run `npm run guard` once. It keeps your private details out of your commits (see below).
+3. Start in the page: the three dots on a sign change its name, color, furniture and logo.
+4. Then `private/settings.json`, for everything under Settings. You can do all this without touching the code, so updates never clash with it.
+5. To change the code: it is plain JavaScript with nothing to build. Files in `public/` show after a reload, the others after `npm run restart`. `npm test` checks your work.
+
+| To change | Look in |
+|---|---|
+| Furniture sets, and which words in a name choose them | `public/themes.js` |
+| Shirt logos | `private/logos.json` for yours, `public/logos.js` for everyone's |
+| People, furniture and rooms as pictures | `public/art/atlas.png`, made from `art/raw` by `tools/slice.py` |
+| What counts as urgent, to do or to read | `triage.mjs` |
+| Who waits where | `public/where.js` |
+
+To get later improvements, press **Sync fork** on GitHub, then `git pull` and `npm run restart`. Improvements of your own are welcome as a pull request.
 
 ## Your private area
 
@@ -24,8 +69,10 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 |---|---|
 | `settings.json` | Your settings. Only what differs from `office.config.json` |
 | `logos.json` | Your own logos: `{ "name": [nine rows of nine characters] }`, in the letters `public/logos.js` explains |
-| `rooms.json` | What floors look like, including changes made in the page. Wins over your settings |
+| `rooms.json`, `spaces.json` | What floors and rooms look like, including changes made in the page. Wins over your settings |
 | `threads.json`, `hires.json`, `left.json`, `pictures/` | What each thread needs, who you hired, who you let go, pictures you pasted. Nothing deletes pictures for you |
+| `key` | Lets a browser open your tower. Treat it like a password |
+| `startup.json`, `tower.log` | How it starts when you sign in, and what went wrong if it stopped |
 | `words.txt` | Words that must never be shared, one per line: project names, your name, your email |
 
 `npm run guard` turns on a check before each commit. It refuses private files, keys, and anything in `words.txt`.
@@ -53,6 +100,7 @@ W new worker, N next, O reopen the last thread, Escape snap back, F full screen,
     }
 
 - `animations`: `system` (follow the computer's own setting), `always` or `never`. `foldQuietFloors`: `false` keeps every floor open.
+- `floors`: `auto`, `projects` or `threads`, as explained above. `openOrca`: `false` leaves Orca closed when the tower starts with your computer.
 - `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `sleepAfterHours`: when they fall asleep.
 - `packAwayAfterDays`, and `packAwayOpenAfterDays` for something unread or set aside: when quiet threads are packed away. Someone who needs you never is. `ownFloorFromThreads`: how many desks make a floor of its own.
 - `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `bench`: the free agents the kitchen always has, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.
@@ -65,14 +113,19 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 ## Files
 
 - `server.mjs`: the bridge between Orca and the page. `orca.mjs` finds Orca's command, `private.mjs` reads your private area.
+- `launch.mjs`: starts, stops and opens the tower, and starts it when you sign in. `lock.mjs`: the key.
 - `threads.mjs`, `triage.mjs`: what each thread needs and what you did about it.
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
 - `rooms.mjs`: gives new projects their look, once, and keeps your changes. `ideas.mjs`: the folder for ideas.
 - `asked.mjs`: what you last said in a thread, and what it was an answer to.
-- `public/`: `where.js` decides where each person waits, `bench.js` keeps the free agents, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
+- `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
 - `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions.
 - `npm test` runs the tests against a stand-in for Orca, so it never touches your agents.
+
+## Why it works this way
+
+`docs/PRD.md` explains how it decides what comes first, and what is planned.
 
 ## License
 
