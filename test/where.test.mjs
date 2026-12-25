@@ -43,6 +43,10 @@ test('nobody on a project looks like someone else there', () => {
   assert.notEqual(faceFor(v('new', { repo: 'room:x', project: 'alpha', hired: { ch: 6 } }), [{ ch: 6, v: v('old', { repo: 'room:y', project: 'alpha' }) }]), 6);
   assert.equal(faceFor(v('c', { type: 'codex' }), [{ ch: 11, v: v('d', { type: 'codex' }) }]), 11); assert.equal(faceFor({ id: 'temp:1', kind: 'temp', repo: '', type: 'claude', ch: 4 }, [{ ch: 4, v: { kind: 'temp', repo: '', type: 'claude' } }]), 4);
 });
+test('an agent that could not answer comes to you, and does not look cleared', () => {
+  const a = agent(0.1, 'act', { message: '', title: null, failed: { error: 'model_not_found', message: 'No such model' } }), v = classify(a, config, undefined, now); assert.deepEqual([v.kind, v.place, v.board, v.isOpen], ['failed', 'queue', 'now', true]);
+  assert.equal(classify({ ...a, repo: 'scratchpad' }, config, undefined, now).place, 'queue'); assert.equal(classify({ ...a, note: { ...a.note, doneAt: now } }, config, undefined, now).kind, 'settled'); assert.equal(classify({ ...a, state: 'working' }, config, undefined, now).kind, 'working');
+});
 test('kitchen threads stay in the kitchen', () => {
   for (const a of [agent(5, 'none', { repo: 'scratchpad' }), agent(30, 'none', { repo: 'scratchpad' }), agent(5, null, { repo: 'scratchpad', message: '', title: null })]) assert.equal(at(a), 'desk');
   assert.equal(at(agent(5, 'decide', { repo: 'scratchpad' })), 'queue');

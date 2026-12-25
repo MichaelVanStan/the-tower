@@ -30,6 +30,7 @@ When an agent finishes, Claude Haiku reads its last message and puts it in one p
 | Pile | Meaning | Where the agent goes |
 |---|---|---|
 | Needs input | Paused mid-task until you answer | Penthouse |
+| Failed | Stopped on an error and could not answer, such as a model it may not use. The reason is shown | Penthouse |
 | Needs an answer | Cannot continue until you choose or approve | Penthouse |
 | To do | You must do something: sign in, send, test, pay | Penthouse |
 | To read | Finished, and worth knowing | Stays at the desk with a "Read" sign |
@@ -55,7 +56,7 @@ The side panel and the board on the penthouse wall show the same thing in the sa
 | Parking lot | What you will act on later, with no set time. In the panel and below the street, not on the board |
 | Working now | Running at this moment |
 
-Within Important and Upcoming, fixed rules decide the order: time-sensitive first; then today's before anything open for more than a day, so old items don't bury new ones; then needs input, needs an answer, to do; then starred projects; then whichever has waited longest. N opens the first one.
+Within Important and Upcoming, fixed rules decide the order: time-sensitive first; then today's before anything open for more than a day, so old items don't bury new ones; then needs input and failed, needs an answer, to do; then starred projects; then whichever has waited longest. N opens the first one.
 
 On the wall, each note is one thread, shown by its project's emblem. A red dot means you have not opened it. Click a note to open it. A clock is a reminder.
 

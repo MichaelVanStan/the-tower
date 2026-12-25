@@ -41,6 +41,7 @@ function normalise(worktrees) {
       title: a.conversationName ?? null, state: a.state, monitoring: over,
       tool: a.toolName ?? null, toolInput: typeof a.toolInput === 'string' ? a.toolInput.slice(0, 200) : null,
       since: over ? a.mainAgent?.stateStartedAt ?? a.stateStartedAt : a.stateStartedAt, unread: !!a.activity?.unread, live: !!a.hasLivePty, message: msg,
+      failed: a.state === 'done' && a.mainAgent?.outcome === 'failure' ? { error: String(a.mainAgent.failure?.error ?? ''), message: String(a.mainAgent.failure?.message ?? '').slice(0, 300) } : null, // it stopped on an error, such as a model it may not use or a limit
       question: a.state === 'working' && !over ? null : trailingQuestion(msg), prompt: (a.prompt ?? '').slice(0, 400),
       helpers: (a.children ?? []).length,
       pr: w.linkedPR ? { number: w.linkedPR.number, state: w.linkedPR.state, checks: w.linkedPR.checksStatus, url: w.linkedPR.url } : null,
