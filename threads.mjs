@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { triage, NEEDS } from './triage.mjs';
+import { triage, pickOut, brief, NEEDS } from './triage.mjs';
 
 const sigOf = (a) => a.state === 'blocked' || a.state === 'waiting' ? `stop:${a.since}` : createHash('sha1').update(a.message).digest('hex').slice(0, 16);
 export class ThreadStore {
-  constructor(dir, onChange) {
-    this.file = path.join(dir, 'threads.json'); this.log = path.join(dir, 'corrections.jsonl'); this.onChange = onChange; this.busy = false; this.retryAt = 0;
+  constructor(dir, onChange, look = pickOut) {
+    this.file = path.join(dir, 'threads.json'); this.log = path.join(dir, 'corrections.jsonl'); this.onChange = onChange; this.busy = false; this.retryAt = 0; this.look = look; this.looking = false; this.lookAt = 0;
     fs.mkdirSync(dir, { recursive: true }); this.map = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {};
     this.fresh = !fs.existsSync(this.file); // first ever run: threads were read before we kept track
   }
@@ -29,7 +29,7 @@ export class ThreadStore {
       else if (!n.seenAt && !n.hold && !a.unread && a.state === 'done') { n.seenAt = now; changed = true; } // read in Orca
       if (!n.session && a.session) { n.session = a.session; changed = true; } }
     for (const [id, n] of Object.entries(this.map)) if (now - n.at > 60 * 864e5 && !agents.some((a) => a.id === id)) { delete this.map[id]; changed = true; }
-    this.fresh = false; if (changed) this.save(); this.sort(agents);
+    this.fresh = false; if (changed) this.save(); this.sort(agents); this.pick(agents);
   }
   async sort(agents) {
     if (this.busy || Date.now() < this.retryAt) return; const todo = agents.filter((a) => { const n = this.note(a); return n && (!n.need || n.by === 'fallback' || (n.about == null && a.message)); }).slice(0, 18); if (!todo.length) return;
@@ -40,6 +40,14 @@ export class ThreadStore {
     catch (e) { console.error('Sorting failed, using the simple rule for now:', e.message); this.retryAt = Date.now() + 60000; }
     for (const [k, a] of todo.entries()) { const n = this.map[a.id]; if (n?.sig === sigs[k] && !n.need) Object.assign(n, { need: a.question ? 'decide' : 'review', headline: a.question ?? null, by: 'fallback' }); if (n?.sig === sigs[k]) n.about ??= this.retryAt > Date.now() ? null : ''; }
     this.busy = false; this.save(); this.onChange();
+  }
+  // Its questions and key points, for the thread's window. Those that need you go first.
+  async pick(agents) {
+    if (this.looking || Date.now() < this.lookAt) return; const rank = (a) => Math.max(0, NEEDS.indexOf(this.note(a).need)), todo = agents.filter((a) => a.message && this.note(a) && !this.note(a).wants).sort((a, b) => rank(a) - rank(b)).slice(0, 6); if (!todo.length) return;
+    this.looking = true; const put = (a, sig, got) => { const n = this.map[a.id]; if (n?.sig === sig) Object.assign(n, got); }, long = todo.filter((a) => { if (brief(a.message)) put(a, sigOf(a), { wants: [], points: [] }); return !brief(a.message); }), sigs = long.map(sigOf);
+    const part = async (from) => { const some = long.slice(from, from + 2), { items } = await this.look(some); some.forEach((a, k) => { const i = items.find((x) => x.id === k); put(a, sigs[from + k], { wants: i?.wants ?? [], points: i?.points ?? [] }); }); this.save(); this.onChange(); };
+    const all = await Promise.allSettled([0, 2, 4].filter((from) => from < long.length).map(part)), bad = all.find((r) => r.status === 'rejected'); if (bad) { console.error('Could not pick out the questions:', bad.reason.message); this.lookAt = Date.now() + 60000; }
+    this.looking = false; if (!long.length) { this.save(); this.onChange(); }
   }
   mark(a, what, { until, need } = {}) {
     const n = this.note(a); if (!n) return; const now = Date.now();

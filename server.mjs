@@ -15,6 +15,7 @@ import { Rooms } from './rooms.mjs';
 import { roomKey } from './public/one.js';
 import { Ideas } from './ideas.mjs';
 import { lastAsks, trailingQuestion } from './asked.mjs';
+import { Pictures } from './pictures.mjs';
 import { transcribe } from './voice/voice.mjs';
 
 const PORT = Number(process.env.PORT ?? 4317);
@@ -22,7 +23,7 @@ const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 2500;
 const orca = orcaIn(20000);
 
-const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
+const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), pictures = new Pictures(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0;
 const clients = new Set();
 let lastSent = '';
@@ -108,12 +109,6 @@ const actions = {
   },
 };
 
-// Pasted pictures are kept as files, so any agent can open them by path. The type comes from the bytes, not from what the page says.
-function picture(b) {
-  const head = b.toString('latin1', 0, 12), ext = head.startsWith('\x89PNG\r\n\x1a\n') ? 'png' : head.startsWith('\xff\xd8\xff') ? 'jpg' : head.startsWith('GIF8') ? 'gif' : head.startsWith('RIFF') && head.endsWith('WEBP') ? 'webp' : null;
-  if (!ext) throw new Error('that is not a picture agents can open. Use PNG, JPG, GIF or WebP.');
-  const dir = path.resolve(DATA, 'pictures'), name = randomBytes(3).toString('hex'), file = path.join(dir, `${new Date().toISOString().slice(0, 10)}-${name}.${ext}`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, b, { flag: 'wx' }); return { name, path: file };
-}
 const bytes = async (req, max, why) => { const parts = []; let size = 0; for await (const c of req) { size += c.length; if (size > max) throw new Error(why); parts.push(c); } return Buffer.concat(parts); };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf' };
 const same = (t) => typeof t === 'string' && t.length === TOKEN.length && timingSafeEqual(Buffer.from(t), Buffer.from(TOKEN));
@@ -145,8 +140,9 @@ const server = http.createServer(async (req, res) => {
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300) }); }
   }
   if (url.pathname === '/api/picture') {
-    if (req.method !== 'POST' || !same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
-    try { return reply(200, picture(await bytes(req, 20e6, 'it is over 20 MB'))); } catch (e) { return reply(500, { error: String(e.message).slice(0, 300) }); }
+    if (!['GET', 'POST'].includes(req.method) || !same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
+    if (req.method === 'GET') { const p = pictures.open(url.searchParams.get('path')); return p ? reply(200, p.bytes, p.type) : reply(404, { error: 'That picture is no longer here' }); } // one you sent before
+    try { return reply(200, pictures.keep(await bytes(req, 20e6, 'it is over 20 MB'))); } catch (e) { return reply(500, { error: String(e.message).slice(0, 300) }); }
   }
   if (url.pathname.startsWith('/api/')) {
     const act = Object.hasOwn(actions, url.pathname.slice(5)) && actions[url.pathname.slice(5)];

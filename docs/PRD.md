@@ -25,7 +25,7 @@ Not goals: replacing Orca, running agents without you, or scoring how productive
 
 ## What each thread needs. **Built**
 
-When an agent finishes, Claude Haiku reads its last message and puts it in one pile, with a one-line headline, a reminder of what the thread is about, and up to three suggested replies.
+When an agent finishes, Claude Haiku reads its last message and puts it in one pile, with a one-line headline, a reminder of what the thread is about, and up to three suggested replies. A second look lists its questions and key points (see Handling a run of threads). It takes about 7 seconds instead of 3, so the pile does not wait for it.
 
 | Pile | Meaning | Where the agent goes |
 |---|---|---|
@@ -163,8 +163,10 @@ A thread opens as a large window over the tower, with your list still beside it.
 
 - **Conversation** is the readable view: what you asked, what the agent said, and its steps counted rather than listed. It opens at the start of the latest answer.
 - **Your last message** stays at the top of both views, in one or two lines, because an answer makes little sense without its question. A short reply also shows what it answered. Q or the link opens the whole message and the few before it, and the choice is remembered.
+- **What it needs from you.** Long answers hide their questions, so each one is listed above the reply box, next to where you answer: questions, things only you can do, and optional offers, at most five. Each question has its likely answers as buttons. With more than one question, every answer goes in the reply on its own line with its question. The same places are numbered and marked in the message. The list can be hidden, and comes back with the next thread. In the panel, "and 2 more" says there is more than the headline.
+- **In short.** A long answer starts with two to four key points: the result, then what failed, was not checked or carries a risk. The full message stays below it.
 - **Terminal** is the agent's real screen, with the type sized so its full width fits. Click it and your keys go straight to it, pasted text and pictures included. What you type shows at once, and Claude's own suggestion is dimmed so it does not look typed.
-- **Pictures.** Paste one or press Alt+V in a reply or a new worker's task. You see a thumbnail; the agent gets the file's path.
+- **Pictures.** Paste one or press Alt+V in a reply or a new worker's task. You see a thumbnail; the agent gets the file's path. After sending, the thumbnail stays with your message. Press it to see it large, or to open it in a tab of its own. Pictures you pasted straight into a terminal show too, for as long as the computer keeps the file.
 - **Conversation, Both or Terminal** are the three buttons at the top (T switches between the two, B shows both). Both fits any window: side by side, or above each other when it is narrow. Drag the divider for more of either, or to an edge to hide that side.
 - **Full screen** (F) starts with both. It remembers its own choice, apart from the smaller window.
 - **Snap back** (Esc) shrinks the window into the agent, even while you are typing in its terminal. "Send Esc to agent" is a button, so closing the window can't interrupt anyone. An unsent reply is kept and marked on the thread in the panel. O reopens the last thread.
@@ -175,7 +177,7 @@ After you send, the window snaps back. You can choose "Open the next one" to run
 
 - The page works only on this computer, and only in a browser with your key, because it can type into your agents.
 - Message text goes only to Claude, through your existing login. Nothing goes to OpenAI except descriptions of the artwork.
-- Sorting costs about $0.0006 a message, or about 2 cents for 35 messages.
+- Sorting costs about $0.0006 a message, and picking out its questions and key points about $0.0013: about 7 cents for 35 messages. Very short messages are not looked at twice.
 - If sorting fails, the tower falls back to looking for a question and tries again a minute later.
 
 ## Private area. **Built**
