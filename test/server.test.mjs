@@ -2,7 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tower test ')), PORT = 4391, URL_ = `http://localhost:${PORT}`, mine = path.join(DIR, 'settings.json'); let server, token, key, log = '';
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`Timed out. Server said: ${log}`); await new Promise((ok) => setTimeout(ok, 100)); } };
@@ -51,7 +51,7 @@ test('refuses other hosts, other sites and calls without the token', async () =>
 });
 test('opens only for a browser that has the key', async () => {
   assert.ok(!(await (await fetch(URL_)).text()).includes(token)); assert.equal((await unlock({ key: 'wrong' })).status, 401); assert.equal((await unlock({})).status, 401); assert.equal((await fetch(`${URL_}/api/events?token=`)).status, 401);
-  assert.ok(log.includes(`/#key=${key}`)); if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(DIR, 'key')).mode & 0o77, 0);
+  assert.ok(log.includes(`/#key=${key}`)); if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(DIR, 'key')).mode & 0o77, 0); else assert.equal(execFileSync('icacls', [path.join(DIR, 'key')], { encoding: 'utf8' }).match(/:\(/g).length, 3);
   const plain = await (await fetch(`${URL_}/office.config.json`)).json(); assert.deepEqual(plain.rooms, {}); assert.equal(plain.logos, undefined); assert.equal(plain.spaces, undefined);
 });
 test('a code from the launcher opens one browser, once', async () => {
