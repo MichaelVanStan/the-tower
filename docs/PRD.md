@@ -149,13 +149,20 @@ The kitchen is for everyone without a project. Loose threads and ideas sit at it
 
 ## The staff room. **Built**
 
-The ground floor, with the street door. It is for people who are on a project and have nothing open: nothing you need to answer, read or come back to, no background job, and no activity for an hour. They keep their shirt and their conversation. Send one a message and they go back to a desk. Cleared workers wait here too.
+The ground floor, with the street door. It is for people who are on a project and have nothing open: nothing you need to answer, read or come back to, no background job, and no activity for an hour. They keep their shirt and their conversation. Send one a message and they go back to a desk. Workers you cleared wait here too.
+
+**It holds six** (`staffRoomHolds`). After that, whoever has been quiet longest goes home: out of the street door and out of the picture. Nothing is closed. They stay in the lists beside the tower, their floor's sign says how many are at home, and they walk back in when there is something for them.
 
 They pass the time on the couch, at the ping-pong table, the arcade machine, the treadmill or the coffee bar, and everyone keeps their place until they get work. A narrow window shows less furniture.
+
+## Faces. **Built**
+
+There are eleven people, and everyone on a project wears the same shirt. So a face is not used twice on one project while there are others left: two alike look like one person in two places. A free agent keeps their face when you hire them, unless someone on that project has it already. Other kinds of agent are all the same robot.
 
 ## Clearing and letting go. **Built**
 
 - **Done** ticks off what a thread wants from you. The conversation stays.
+- **New thread** ends the conversation and starts over with the same person at the same desk. The window stays open for your first message, and what you had typed is still in the box. Sending `/clear` does the same, and so does typing it in the terminal or in Orca. If nothing comes for an hour, they go to the staff room like anyone else. Undo brings the conversation back.
 - **Clear** ends the conversation and keeps the worker on the project. They wait in the staff room for new work. Undo brings the conversation back.
 - **Let go** closes the worker's session. They leave by the street door. The workspace, its files and its branch stay in Orca. You can also drag someone to the door.
 - **Drag someone outside the building** to take them off their project. They parachute down in a plain shirt and walk to the kitchen as a free agent, and their desk goes. An agent can't move between projects, because its session runs inside one workspace, so this closes the session just as Let go does. Undo sends the same person back with their conversation. If you are asked first and do nothing, they walk back to their desk.

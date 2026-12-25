@@ -94,7 +94,9 @@ W new worker, N next, O reopen the last thread, Escape snap back, F full screen,
 
 **When an idea turns into work,** press "Move to a floor" in its thread, or drag its person to a floor. An agent can't change project, so a new worker starts there and takes over. They get what you want done, a summary by Claude Haiku, the whole conversation as a file, and the places of the idea's files, which stay where they are. The idea's thread closes once the new worker has started, and you can bring it back.
 
-**Who is where.** The penthouse has everyone who needs you, for as long as it takes. Desks have whoever is working, or has something for you to read. The staff room has project staff with nothing open for an hour; send one a message and they go back to a desk. The kitchen has everyone without a project: ideas and loose threads at the tables, and free agents to click for an idea or drag to a floor.
+**Who is where.** The penthouse has everyone who needs you, for as long as it takes. Desks have whoever is working, or has something for you to read. The staff room has project staff with nothing open for an hour; send one a message and they go back to a desk. It holds six. After that, whoever has been quiet longest goes home: they leave the picture, stay in the lists beside it, and come back when there is something for them. The kitchen has everyone without a project: ideas and loose threads at the tables, and free agents to click for an idea or drag to a floor.
+
+**A new thread, same person.** Press "New thread" in a thread, or send `/clear`, to end the conversation and start over. They stay at their desk and the window stays open for your first message. Clear is for when you are done with someone for now: they wait in the staff room. Undo brings a Claude conversation back after either.
 
 **Floors** are automatic. A project Orca knows gets a floor when its first thread starts, with a name, color and furniture picked from its name. Change them with the three dots on its sign, or the Floors button. A floor where nothing is going on folds to a strip; click it to open or fold it. When the tower is taller than the window, the penthouse stays in view.
 
@@ -110,7 +112,7 @@ W new worker, N next, O reopen the last thread, Escape snap back, F full screen,
 
 - `animations`: `system` (follow the computer's own setting), `always` or `never`. `foldQuietFloors`: `false` keeps every floor open.
 - `floors`: `auto`, `projects` or `threads`, as explained above. `openOrca`: `false` leaves Orca closed when the tower starts with your computer.
-- `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `sleepAfterHours`: when they fall asleep.
+- `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `staffRoomHolds`: how many the staff room has room for. `sleepAfterHours`: when they fall asleep.
 - `packAwayAfterDays`, and `packAwayOpenAfterDays` for something unread, set aside or parked: when quiet threads are packed away. Someone who needs you never is. `ownFloorFromThreads`: how many desks make a floor of its own.
 - `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `bench`: the free agents the kitchen always has, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.
 - `kitchen.projects`: projects for loose threads, which get no floor. `kitchen.ideas`: the folder for ideas, `~/kitchen-ideas` unless you choose another.

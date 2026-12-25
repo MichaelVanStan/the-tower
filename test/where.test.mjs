@@ -1,7 +1,8 @@
 // Where each person waits, and who is free in the kitchen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify } from '../public/where.js';
+import { classify, sendHome } from '../public/where.js';
+import { faceFor } from '../public/faces.js';
 import { Bench, MOST } from '../public/bench.js';
 
 const H = 36e5, now = 1e12, config = { rooms: { keeper: { keep: true } }, kitchen: { projects: ['scratchpad'] } };
@@ -22,9 +23,25 @@ test('project staff with nothing open go to the staff room after an hour', () =>
 test('working, sorting or running a background job keeps them at their desk', () => {
   assert.equal(at(agent(5, null, { state: 'working', message: '' })), 'desk'); assert.equal(at(agent(5, null)), 'desk'); assert.equal(at(agent(5, 'none', { state: 'working', monitoring: true })), 'desk');
 });
-test('cleared staff keep their project and wait in the staff room; a new hire waits at a desk', () => {
-  const clear = { message: '', title: null }; assert.equal(at(agent(0.1, null, clear)), 'lounge');
-  const hired = agent(0.1, null, { ...clear, hired: { at: now - 0.1 * H } }); assert.equal(at(hired), 'desk'); assert.equal(at(hired, {}, new Set(['a'])), 'lounge');
+test('someone you cleared and are done with waits in the staff room; a new hire waits at a desk', () => {
+  const clear = { message: '', title: null }; assert.equal(at(agent(0.1, null, { ...clear, off: true })), 'lounge');
+  const hired = agent(0.1, null, { ...clear, hired: { at: now - 0.1 * H } }); assert.equal(at(hired), 'desk'); assert.equal(at({ ...hired, off: true }, {}, new Set(['a'])), 'lounge');
+});
+test('a fresh start keeps them at their desk, until they have had nothing to do for an hour', () => {
+  const clear = { message: '', title: null }; assert.equal(at(agent(0.1, null, clear)), 'desk'); assert.equal(at(agent(0.9, null, clear), {}, new Set(['a'])), 'desk'); assert.equal(at(agent(1.1, null, clear)), 'lounge');
+  assert.equal(at(agent(1.1, null, clear), { staffRoomAfterHours: 4 }), 'desk'); assert.equal(classify(agent(0.1, null, clear), config, undefined, now).kind, 'free');
+});
+test('the staff room holds only so many, and whoever has been quiet longest goes home', () => {
+  const crowd = (n) => Array.from({ length: n }, (_, i) => ({ id: `${i}`, place: 'lounge', since: now - i * H })), away = (L) => L.filter((v) => v.place === 'home').map((v) => v.id);
+  const L = [{ id: 'busy', place: 'desk', since: 0 }, ...crowd(9).reverse()]; sendHome(L, {}); assert.deepEqual(away(L).sort(), ['6', '7', '8']); assert.equal(L[0].place, 'desk');
+  const few = crowd(6); sendHome(few, {}); assert.deepEqual(away(few), []); const two = crowd(4); sendHome(two, { staffRoomHolds: 2 }); assert.deepEqual(away(two), ['2', '3']);
+});
+test('nobody on a project looks like someone else there', () => {
+  const v = (id, o = {}) => ({ id, workspaceId: 'same', repo: 'alpha', type: 'claude', ...o }), team = []; for (let i = 0; i < 11; i++) { const p = v(`${i}`); team.push({ ch: faceFor(p, team), v: p }); } assert.equal(new Set(team.map((o) => o.ch)).size, 11);
+  const mate = { ch: 6, v: v('old') }, busy = Array.from({ length: 60 }, (_, i) => ({ ch: i % 11 === 6 ? 0 : i % 11, v: v(`b${i}`, { repo: 'beta' }) })); // everyone else in the building has every face but that one
+  assert.notEqual(faceFor(v('new', { hired: { ch: 6 } }), [mate, ...busy]), 6); assert.equal(faceFor(v('new', { hired: { ch: 6 } }), busy), 6); assert.equal(faceFor(v('new', { repo: 'beta', hired: { ch: 6 } }), [mate]), 6);
+  assert.notEqual(faceFor(v('new', { repo: 'room:x', project: 'alpha', hired: { ch: 6 } }), [{ ch: 6, v: v('old', { repo: 'room:y', project: 'alpha' }) }]), 6);
+  assert.equal(faceFor(v('c', { type: 'codex' }), [{ ch: 11, v: v('d', { type: 'codex' }) }]), 11); assert.equal(faceFor({ id: 'temp:1', kind: 'temp', repo: '', type: 'claude', ch: 4 }, [{ ch: 4, v: { kind: 'temp', repo: '', type: 'claude' } }]), 4);
 });
 test('kitchen threads stay in the kitchen', () => {
   for (const a of [agent(5, 'none', { repo: 'scratchpad' }), agent(30, 'none', { repo: 'scratchpad' }), agent(5, null, { repo: 'scratchpad', message: '', title: null })]) assert.equal(at(a), 'desk');

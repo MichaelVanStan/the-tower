@@ -49,6 +49,11 @@ test('an idea can be parked without a thread', async () => {
   const { id } = await (await post('jot', { text: 'A map of the shop', repo: 'alpha' })).json(), d = await state((x) => x.lot.length === 1); assert.deepEqual([d.lot[0].id, d.lot[0].kind, d.lot[0].repo], [id, 'idea', 'alpha']); assert.match(fs.readFileSync(path.join(DIR, 'parked.json'), 'utf8'), /A map of the shop/);
   assert.equal((await post('jot', { text: ' ' })).status, 500); assert.equal((await post('jot', { text: 'x', repo: 'nobody' })).status, 500); assert.equal((await post('lot', { id: 'nope', what: 'done' })).status, 500); assert.equal((await post('jot', { text: 'x' }, 'wrong')).status, 401); assert.equal((await post('lot', { id, what: 'done' })).status, 200); assert.ok(await state((x) => !x.lot.length));
 });
+test('a cleared worker is sent off, unless you give them a fresh start', async () => {
+  const one = path.join(DIR, 'fake-one.json'), says = (lastAssistantMessage, conversationName) => fs.writeFileSync(one, JSON.stringify({ state: 'done', lastAssistantMessage, conversationName })), who = (d) => d.agents.find((a) => a.terminal === 'term_1');
+  for (const stay of [true, false]) { says('Finished.', 'Work'); await state((x) => who(x).message === 'Finished.'); assert.deepEqual(await (await post('clear', { terminal: 'term_1', force: true, stay })).json(), { cleared: true, undo: false }); says('', null); assert.equal(who(await state((x) => !who(x).message && who(x).state === 'done')).off, !stay); }
+  fs.rmSync(one); assert.equal((await state((x) => who(x).state === 'working')).agents.length, 2);
+});
 test('an idea needs no project: the folder is made once, and its threads sit in the kitchen', async () => {
   const idea = (n, more) => post('idea', { key: `hire:idea-${n}-test`, type: 'claude', task: `Idea ${n}`, ch: 1, ...more }); assert.ok(!fs.existsSync(path.join(DIR, 'my ideas')));
   assert.equal((await idea(1)).status, 200); assert.equal((await idea(2)).status, 200); assert.ok(fs.existsSync(path.join(DIR, 'my ideas', 'AGENTS.md')));

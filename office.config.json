@@ -5,6 +5,7 @@
   "openOrca": true,
   "foldQuietFloors": true,
   "staffRoomAfterHours": 1,
+  "staffRoomHolds": 6,
   "sleepAfterHours": 12,
   "packAwayAfterDays": 3,
   "packAwayOpenAfterDays": 7,
