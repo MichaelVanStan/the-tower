@@ -20,6 +20,7 @@ import { sumUp } from './triage.mjs';
 import { lastAsks, trailingQuestion } from './asked.mjs';
 import { Pictures } from './pictures.mjs';
 import { transcribe } from './voice/voice.mjs';
+import { EXPECT } from './public/spoken.js';
 
 const PORT = Number(process.env.PORT ?? 4317);
 const TOKEN = randomBytes(24).toString('hex');
@@ -157,7 +158,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'POST' || !same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
     try {
       const sound = await bytes(req, 25e6, 'Recording is too long');
-      const names = [...new Set(state.agents.flatMap((a) => [a.workspace, config().rooms[a.repo]?.label ?? a.repo]))];
+      const names = [...(url.searchParams.has('order') ? EXPECT : []), ...new Set(state.agents.flatMap((a) => [a.workspace, config().rooms[a.repo]?.label ?? a.repo]))];
       return reply(200, await transcribe(sound, names, { live: url.searchParams.has('live'), from: Number(url.searchParams.get('from')) || 0 }));
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300) }); }
   }
