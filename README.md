@@ -91,10 +91,10 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 | O | Open the last thread again | | D, L, P | Done, later, or park |
 | W | New worker | | T, B | Conversation or terminal, or both |
 | M | Manage workers | | F | Full screen |
-| ? | Every key and what it does | | Q | Your last message, in full |
-| | | | Esc | Back to the tower |
+| ` | Tell the tower what to do | | Q | Your last message, in full |
+| ? | Every key and what it does | | Esc | Back to the tower |
 
-Tap ` to talk, and tap it again to stop.
+In a thread, tap ` to talk, and tap it again to stop. Ctrl+` tells the tower what to do from anywhere.
 
 **Hiring and letting go.** Drag a free agent to a floor to hire them. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back.
 
@@ -106,6 +106,8 @@ Tap ` to talk, and tap it again to stop.
 
 **Parking lot.** For what you have read and will act on later, with no set time. Press P, and they go back to their desk with a "Parked" sign, while a van in their project's colors waits below the street. Next to each question or offer, Park keeps only that one. To park an idea of your own, press "Write down an idea" in the list, then "Park it". Click a van, or its line in the list, to go back to the thread or give the idea to a worker. A blue P over someone means something of theirs is parked. It stays until you answer it or press Done, also when the agent moves on or is let go. Use Later (L) instead when you want it back at a set time.
 
+**Telling the tower what to do.** Tap ` with nothing open, or press Ctrl+` anywhere, then say it or type it: "next", "done", "later, tomorrow at 9", "park it", "open Pizza Corner", "new worker for Pizza Corner to fix the menu", "read it to me", "undo". It has to be the whole sentence, and it says so when it did not understand. At the end of a spoken reply, put "Tower" first: "Use the quick one. Tower, send it." Say "help" for more. Talking needs `npm run voice`; typing does not.
+
 **Reminders.** Type or say "Remind me Monday to check the draft" in a reply or in the card for a new worker. Send turns into "Remind me", and the agent gets nothing. It waits in Upcoming and goes on top of Important when its time comes. Later (L) also takes a time of your own: "Monday 3 pm, to check the draft". When an answer names a time, like "the import runs tonight at 9", the thread offers to come back just after it.
 
 **Alerts** come from your computer when someone starts to need you while you look at something else. Press Alerts in the panel, choose what you want to hear about, and allow it in the browser. There is never more than one at a time. The tower has to be open in a tab, which can be in the background.
@@ -116,7 +118,9 @@ Tap ` to talk, and tap it again to stop.
 
 **When an idea turns into work,** press "Move to a floor" in its thread, or drag its person to a floor. An agent can't change project, so a new worker starts there and takes over. They get what you want done, a summary by Claude Haiku, the whole conversation as a file, and the places of the idea's files, which stay where they are. The idea's thread closes once the new worker has started, and you can bring it back.
 
-**Who is where.** The penthouse has everyone who needs you, for as long as it takes. Desks have whoever is working, or has something for you to read. The staff room has project staff with nothing open for an hour; send one a message and they go back to a desk. The kitchen has everyone without a project: ideas and loose threads at the tables, and free agents to click for an idea or drag to a floor.
+**Who is where.** The penthouse has everyone who needs you, for as long as it takes. Desks have whoever is working, or has something for you to read. The staff room has project staff with nothing open for an hour; send one a message and they go back to a desk. It holds six. After that, whoever has been quiet longest goes home: they leave the picture, stay in the lists beside it, and come back when there is something for them. The kitchen has everyone without a project: ideas and loose threads at the tables, and free agents to click for an idea or drag to a floor.
+
+**A new thread, same person.** Press "New thread" in a thread, or send `/clear`, to end the conversation and start over. They stay at their desk and the window stays open for your first message. Clear is for when you are done with someone for now: they wait in the staff room. Undo brings a Claude conversation back after either.
 
 **Floors** are automatic. A project Orca knows gets a floor when its first thread starts, with a name, color and furniture picked from its name. Change them with the three dots on its sign, or the Floors button. A floor where nothing is going on folds to a strip; click it to open or fold it. When the tower is taller than the window, the penthouse stays in view.
 
@@ -132,7 +136,7 @@ Tap ` to talk, and tap it again to stop.
 
 - `animations`: `system` (follow the computer's own setting), `always` or `never`. `foldQuietFloors`: `false` keeps every floor open.
 - `floors`: `auto`, `projects` or `threads`, as explained above. `openOrca`: `false` leaves Orca closed when the tower starts with your computer.
-- `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `sleepAfterHours`: when they fall asleep.
+- `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `staffRoomHolds`: how many the staff room has room for. `sleepAfterHours`: when they fall asleep.
 - `packAwayAfterDays`, and `packAwayOpenAfterDays` for something unread, set aside or parked: when quiet threads are packed away. Someone who needs you never is. `ownFloorFromThreads`: how many desks make a floor of its own.
 - `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `alerts`: `need` (everyone who needs you, and reminders), `now` (only what can't wait), `all` (also what is there to read) or `off`. Each browser asks before the first one, and the choice in the page wins. `bench`: the free agents the kitchen always has, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.
 - `kitchen.projects`: projects for loose threads, which get no floor. `kitchen.ideas`: the folder for ideas, `~/kitchen-ideas` unless you choose another.
@@ -150,7 +154,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
 - `rooms.mjs`: gives new projects their look, once, and keeps your changes. `ideas.mjs`: the folder for ideas. `moving.mjs`: what a new worker gets when an idea moves to a floor.
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
-- `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
+- `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `spoken.js` knows the commands you can say, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
 - `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions. `node tools/film.mjs` films the demo again for the moving pictures above, after a change to how things look (needs Chrome and ffmpeg).
 - `npm test` runs the tests against a stand-in for Orca, so it never touches your agents.

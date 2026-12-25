@@ -164,13 +164,20 @@ The kitchen is for everyone without a project. Loose threads and ideas sit at it
 
 ## The staff room. **Built**
 
-The ground floor, with the street door. It is for people who are on a project and have nothing open: nothing you need to answer, read or come back to, no background job, and no activity for an hour. They keep their shirt and their conversation. Send one a message and they go back to a desk. Cleared workers wait here too.
+The ground floor, with the street door. It is for people who are on a project and have nothing open: nothing you need to answer, read or come back to, no background job, and no activity for an hour. They keep their shirt and their conversation. Send one a message and they go back to a desk. Workers you cleared wait here too.
+
+**It holds six** (`staffRoomHolds`). After that, whoever has been quiet longest goes home: out of the street door and out of the picture. Nothing is closed. They stay in the lists beside the tower, their floor's sign says how many are at home, and they walk back in when there is something for them.
 
 They pass the time on the couch, at the ping-pong table, the arcade machine, the treadmill or the coffee bar, and everyone keeps their place until they get work. A narrow window shows less furniture.
+
+## Faces. **Built**
+
+There are eleven people, and everyone on a project wears the same shirt. So a face is not used twice on one project while there are others left: two alike look like one person in two places. A free agent keeps their face when you hire them, unless someone on that project has it already. Other kinds of agent are all the same robot.
 
 ## Clearing and letting go. **Built**
 
 - **Done** ticks off what a thread wants from you. The conversation stays.
+- **New thread** ends the conversation and starts over with the same person at the same desk. The window stays open for your first message, and what you had typed is still in the box. Sending `/clear` does the same, and so does typing it in the terminal or in Orca. If nothing comes for an hour, they go to the staff room like anyone else. Undo brings the conversation back.
 - **Clear** ends the conversation and keeps the worker on the project. They wait in the staff room for new work. Undo brings the conversation back.
 - **Let go** closes the worker's session. They leave by the street door. The workspace, its files and its branch stay in Orca. You can also drag someone to the door.
 - **Drag someone outside the building** to take them off their project. They parachute down in a plain shirt and walk to the kitchen as a free agent, and their desk goes. An agent can't move between projects, because its session runs inside one workspace, so this closes the session just as Let go does. Undo sends the same person back with their conversation. If you are asked first and do nothing, they walk back to their desk.
@@ -182,11 +189,18 @@ A thread names itself after its work, and again after a clear, so desks show the
 
 ## Voice. **Built**
 
-Tap ` or the button, talk, and tap again, the same as in Claude Code. If the box already has words in it, ` is just a character. It stops by itself after 10 minutes. The words appear in the reply box while you talk, and a more careful pass tidies them when you stop. You can edit around them as you go. They are never sent for you; pressing Enter while talking stops, waits for the finished words and sends them.
+Tap ` or the button, talk, and tap again, the same as in Claude Code. If the box already has words in it, ` is just a character. It stops by itself after 10 minutes. The words appear in the reply box while you talk, and a more careful pass tidies them when you stop. You can edit around them as you go. They are never sent unless you say so (see below); pressing Enter while talking stops, waits for the finished words and sends them.
 
 It runs on this computer, so audio never leaves it. With an NVIDIA card, a 7-second sentence takes under half a second once loaded, and about 7 seconds the first time. It uses about 1.3 GB of the card and lets go after 10 idle minutes. Without one it runs on the processor, which is slower. It listens for your project names.
 
-**Proposed later:** spoken commands (next, done, later) and reading the headline aloud.
+**Telling the tower what to do.** Tap ` with nothing open, or Ctrl+` anywhere, and say it: "next", "done", "later, tomorrow at 9", "open Pizza Corner", "new worker for Pizza Corner to fix the menu", "remind me Monday to call the bank", "read it to me". It stops listening by itself when you pause. Typing works too, so nobody needs a microphone for it.
+
+- **In a reply.** End with the word Tower: "Use the quick one. Tower, send it." The first sentence is the reply, the second is done. Without "Tower" the words stay words, because "Done." and "Next." can just as well be your answer to an agent.
+- **All or nothing.** The whole sentence has to be a command. "Next week we ship" does nothing, and says so.
+- **Names.** A thread is found by its project, workspace, title or subject, also when a letter is heard wrong. If several projects fit, it asks which one. If one project has several threads, it opens the one that needs you, or else the latest.
+- **Nothing you can't take back.** Done, Later, Park and a new thread come with Undo, and "undo" works too. "Send it" is the exception. A new worker's card is filled in, but nobody starts until you say "start work". Letting people go takes a click.
+- **Reading aloud** gives the headline, the key points and the questions, or the list of who needs you. It uses the computer's own voice; one that sends the words to a server is never used.
+- **Limit:** English only, and it does not listen in the background.
 
 ## Handling a run of threads. **Built**
 
@@ -223,5 +237,5 @@ The shared code names nobody's projects. Your settings, logos, thread notes, par
 
 ## Order of work
 
-1. **Next:** spoken commands.
-2. **Later:** theme packs, agents outside Orca, alerts on your phone, sorting tuned from your corrections.
+1. **Next:** theme packs.
+2. **Later:** agents outside Orca, alerts on your phone, sorting tuned from your corrections.

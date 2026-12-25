@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 
-const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tower test ')), PORT = 4391, URL_ = `http://localhost:${PORT}`, mine = path.join(DIR, 'settings.json'); let server, token, key, log = '';
+import net from 'node:net'; const free = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); }); // a port of its own, so two runs at once don't meet
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tower test ')), PORT = await free(), URL_ = `http://localhost:${PORT}`, mine = path.join(DIR, 'settings.json'); let server, token, key, log = '';
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`Timed out. Server said: ${log}`); await new Promise((ok) => setTimeout(ok, 100)); } };
 async function state(good) { // the next state the page would get that fits
   const stop = new AbortController(), late = setTimeout(() => stop.abort(new Error('The page never got the expected state')), 20000), r = await fetch(`${URL_}/api/events?token=${token}`, { signal: stop.signal }); let text = '';
@@ -66,6 +67,11 @@ test('a reminder is kept with its time, and the reason you set a thread aside ou
 test('an idea can be parked without a thread', async () => {
   const { id } = await (await post('jot', { text: 'A map of the shop', repo: 'alpha' })).json(), d = await state((x) => x.lot.length === 1); assert.deepEqual([d.lot[0].id, d.lot[0].kind, d.lot[0].repo], [id, 'idea', 'alpha']); assert.match(fs.readFileSync(path.join(DIR, 'parked.json'), 'utf8'), /A map of the shop/);
   assert.equal((await post('jot', { text: ' ' })).status, 500); assert.equal((await post('jot', { text: 'x', repo: 'nobody' })).status, 500); assert.equal((await post('lot', { id: 'nope', what: 'done' })).status, 500); assert.equal((await post('jot', { text: 'x' }, 'wrong')).status, 401); assert.equal((await post('lot', { id, what: 'done' })).status, 200); assert.ok(await state((x) => !x.lot.length));
+});
+test('a cleared worker is sent off, unless you give them a fresh start', async () => {
+  const one = path.join(DIR, 'fake-one.json'), says = (lastAssistantMessage, conversationName) => fs.writeFileSync(one, JSON.stringify({ state: 'done', lastAssistantMessage, conversationName })), who = (d) => d.agents.find((a) => a.terminal === 'term_1');
+  for (const stay of [true, false]) { says('Finished.', 'Work'); await state((x) => who(x).message === 'Finished.'); assert.deepEqual(await (await post('clear', { terminal: 'term_1', force: true, stay })).json(), { cleared: true, undo: false }); says('', null); assert.equal(who(await state((x) => !who(x).message && who(x).state === 'done')).off, !stay); }
+  fs.rmSync(one); assert.equal((await state((x) => who(x).state === 'working')).agents.length, 2);
 });
 test('an idea needs no project: the folder is made once, and its threads sit in the kitchen', async () => {
   const idea = (n, more) => post('idea', { key: `hire:idea-${n}-test`, type: 'claude', task: `Idea ${n}`, ch: 1, ...more }); assert.ok(!fs.existsSync(path.join(DIR, 'my ideas')));

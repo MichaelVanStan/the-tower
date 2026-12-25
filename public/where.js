@@ -7,7 +7,7 @@ export const inKitchen = (repo, config) => !repo || (config.kitchen?.projects ??
 export function classify(a, config, used = new Set(), now = Date.now()) {
   const n = a.note, back = n?.laterUntil && n.laterUntil <= now, since = back ? n.laterUntil : a.since, age = now - since, rest = (config.staffRoomAfterHours ?? 1) * HOUR; let kind, place = 'desk';
   if (live(a)) kind = 'working'; else if (a.monitoring && !a.message) kind = 'watching';
-  else if (a.state === 'done' && !a.message && !a.title) { kind = 'free'; if (!(a.hired && now - a.hired.at < 12 * HOUR && a.since - a.hired.at < 18e4 && !used.has(a.id))) place = 'lounge'; } // a new hire waits at their own desk; once cleared, it's the staff room
+  else if (a.state === 'done' && !a.message && !a.title) { kind = 'free'; if (!(a.hired && now - a.hired.at < 12 * HOUR && a.since - a.hired.at < 18e4 && !used.has(a.id)) && (a.off || age >= rest)) place = 'lounge'; } // a new hire waits at their own desk, and so does someone with a fresh start, for a while. `off`: you cleared them and were done with them
   else if (!n?.need) kind = a.message ? 'sorting' : 'settled';
   else if (n.parkedAt) kind = 'parked'; // read, and in the parking lot (lot.js) until you come back to it
   else if (n.doneAt || n.repliedAt) kind = 'settled'; else if (n.laterUntil > now) kind = 'later';
@@ -24,3 +24,6 @@ export function classify(a, config, used = new Set(), now = Date.now()) {
   const board = place === 'queue' ? n.urgent || back || kind === 'blocked' || kind === 'decide' ? 'now' : 'next' : kind === 'later' ? 'next' : kind === 'report' ? 'read' : null;
   return { ...a, board, urgent: board === 'now' && !!n.urgent, since, kind, place, age, isOpen, back, packed, star: !!room.star, seen: !!n?.seenAt, fresh, lit: busy || (isOpen && kind !== 'parked') || kind === 'sorting' }; // parked: it can wait, so it keeps no lights on
 }
+// The staff room holds only so many. Whoever has been quiet longest goes home: out of the picture, but still in the lists, and
+// back as soon as there is something for them. Nothing is closed.
+export function sendHome(views, config) { views.filter((v) => v.place === 'lounge').sort((a, b) => b.since - a.since).slice(config.staffRoomHolds ?? 6).forEach((v) => { v.place = 'home'; }); }

@@ -21,6 +21,7 @@ import { sumUp } from './triage.mjs';
 import { lastAsks, trailingQuestion } from './asked.mjs';
 import { Pictures } from './pictures.mjs';
 import { transcribe } from './voice/voice.mjs';
+import { EXPECT } from './public/spoken.js';
 
 const PORT = Number(process.env.PORT ?? 4317);
 const TOKEN = randomBytes(24).toString('hex');
@@ -56,7 +57,7 @@ const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: 
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
 const noted = (a) => { const n = threads.note(a); return n && { ...n, parkedAt: lot.since(a, n.sig) }; };
 function push(force) {
-  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a) })), lot: lot.open, error: state.error, problem: problem() ?? setAside(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
+  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a), off: leaving.isOff(a) })), lot: lot.open, error: state.error, problem: problem() ?? setAside(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
   if (!force && body === lastSent) return;
   lastSent = body;
   for (const c of clients) c.write(`data: ${body}\n\n`);
@@ -64,7 +65,7 @@ function push(force) {
 let polling = false;
 async function poll() {
   if (polling) return; polling = true;
-  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); }
+  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); leaving.settle(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); }
   catch (e) { state.error = String(e.message).slice(0, 300); }
   polling = false; try { rooms.meet(projects(), ideas.merge(repos, settings())); nooks.meet(state.agents.filter((a) => (!a.main || a.title) && a.repo !== ideas.name(repos, settings())).map((a) => ({ key: roomKey(a), name: a.main ? a.title : a.workspace, of: a.repo }))); push(); } catch (e) { console.error('config error:', e.message); }
 }
@@ -100,8 +101,8 @@ const actions = {
     const a = known(b.terminal), n = threads.note(a), at = ideas.find(repos, settings()); if (!at || a.repo !== at.displayName) throw new Error('only an idea can move to a floor'); if (b.project === at.id) throw new Error('choose a project');
     const r = await moving.move(a, b, { office: office(), folder: ideas.folder(settings()), about: threads.about(a), now: () => known(b.terminal) }, orcaIn(180000), () => push()); if (n && !r.stays) lot.settle(a, n.sig); return r; // parked or not, it has been taken up
   },
-  // Clear ends the conversation and keeps the worker; leave closes the worker's terminal and keeps the workspace.
-  async clear({ terminal, force }) { const a = known(terminal), r = await leaving.clear(a, force === true); if (!r.ask) threads.lost(a); return r; },
+  // Clear ends the conversation and keeps the worker, who goes to the staff room or, with `stay`, starts afresh at their desk; leave closes the worker's terminal and keeps the workspace.
+  async clear({ terminal, force, stay }) { const a = known(terminal), r = await leaving.clear(a, force === true, stay === true); if (!r.ask) threads.lost(a); return r; },
   unclear: ({ terminal }) => leaving.unclear(known(terminal)),
   async leave({ terminal, force, ch }) { const a = known(terminal), r = await leaving.leave(a, force === true, ch, threads.about(a)); if (!r.ask) threads.lost(a); return r; },
   rehire: (b) => leaving.rehire(b, office(), orcaIn(180000), () => state.agents, () => push()),
@@ -160,7 +161,7 @@ async function answer(req, res) {
     if (req.method !== 'POST' || !same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
     try {
       const sound = await bytes(req, 25e6, 'Recording is too long');
-      const names = [...new Set(state.agents.flatMap((a) => [a.workspace, config().rooms[a.repo]?.label ?? a.repo]))];
+      const names = [...(url.searchParams.has('order') ? EXPECT : []), ...new Set(state.agents.flatMap((a) => [a.workspace, config().rooms[a.repo]?.label ?? a.repo]))];
       return reply(200, await transcribe(sound, names, { live: url.searchParams.has('live'), from: Number(url.searchParams.get('from')) || 0 }));
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300) }); }
   }
