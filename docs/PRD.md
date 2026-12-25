@@ -77,7 +77,7 @@ These are two separate marks:
 - **Park a thread (P).** They go back to their desk with a "Parked" sign, and the thread leaves the line. It never comes back up by itself. Their floor may fold after an hour, and the P stays with them.
 - **Park one thing.** Agents often end with "want me to also…?". Park next to a question, a to-do or an offer keeps only that one, and the thread stays where it is.
 - **Park an idea** of your own, from the card for a new worker. Nobody starts until you open it and press Start work.
-- **Where it is.** A list in the panel, and a van for each in a lot below the street, oldest first in both. The lot is only there when something is parked.
+- **Where it is.** A list in the panel, and a van for each in a lot below the street, oldest first in both. An empty lot stays in view and says how to use it.
 - **Nothing gets lost.** What you parked is kept apart from the thread, so it stays when the agent says something new, is cleared or is let go. If the thread is gone, someone new can take it on.
 - **It leaves the lot** when you answer it, press Done or set a time for it. Done can be undone.
 
