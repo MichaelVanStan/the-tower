@@ -4,7 +4,7 @@ data/
 .env
 
 # The large pictures the art is cut from (24 MB). tools/ makes new ones here
-art/
+/art/
 
 node_modules/
 voice/.venv/
