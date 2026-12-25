@@ -2,6 +2,7 @@
 
 ## Next
 
+- Point at someone in the tower to see what they are doing right now, or what they need from you: each question with its answers, also the one on the screen of an agent that stopped halfway.
 - Looks for the whole tower: a folder with pictures and colors that you drop in and choose in the panel. How to make one is in `docs/packs.md`.
 - Web addresses in the conversation are links. They open in a new tab.
 

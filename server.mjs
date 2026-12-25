@@ -43,6 +43,7 @@ function normalise(worktrees) {
       workspace: w.displayName, branch: (w.branch ?? '').replace('refs/heads/', ''), type: a.agentType,
       title: a.conversationName ?? null, state: a.state, monitoring: over,
       tool: a.toolName ?? null, toolInput: typeof a.toolInput === 'string' ? a.toolInput.slice(0, 200) : null,
+      doing: a.state === 'working' && !over && a.programStatus?.state === 'working' && a.programStatus.message && a.programStatus.observedAt > a.stateStartedAt - 5000 ? String(a.programStatus.message).slice(0, 200) : null, // what it says it is doing, in this turn and not an earlier one
       since: over ? a.mainAgent?.stateStartedAt ?? a.stateStartedAt : a.stateStartedAt, unread: !!a.activity?.unread, live: !!a.hasLivePty, message: msg,
       failed: a.state === 'done' && a.mainAgent?.outcome === 'failure' ? { error: String(a.mainAgent.failure?.error ?? ''), message: String(a.mainAgent.failure?.message ?? '').slice(0, 300) } : null, // it stopped on an error, such as a model it may not use or a limit
       question: a.state === 'working' && !over ? null : trailingQuestion(msg), prompt: (a.prompt ?? '').slice(0, 400),
