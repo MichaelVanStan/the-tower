@@ -54,3 +54,8 @@ test('someone parked goes back to their desk, whatever they wanted', () => {
 test('their floor stays open for an hour, and they are packed away a week after you parked them', () => {
   assert.ok(at(30, { parkedAt: now - 0.5 * H }).fresh); assert.ok(!at(30, { parkedAt: now - 2 * H }).fresh); const days = (n) => at(24 * 30, { parkedAt: now - n * 24 * H }).packed; assert.equal(days(0), false); assert.equal(days(6), false); assert.equal(days(8), true);
 });
+test('a reminder has a time and stays until you are done with it, also when its thread is gone', () => {
+  const lot = new Lot(), H = 36e5, t = Date.now(), own = lot.remind({ text: ' Call the bank ', until: t + H }), from = lot.remind({ text: 'Check the draft', until: t + H, about: 'The draft' }, a); assert.deepEqual([own.kind, own.text, own.repo, own.agent], ['remind', 'Call the bank', '', undefined]); assert.ok(belongs(from, a)); assert.deepEqual([from.about, from.title], ['The draft', 'Checkout flow']);
+  lot.sync([], () => null); lot.settle(a, 'x'); assert.equal(lot.open.length, 2); assert.equal(lot.since(a, 'x'), null); lot.time(own.id, t + 2 * H); assert.equal(own.until, t + 2 * H); lot.time(own.id, null); assert.ok(!('until' in own)); lot.jot({ id: from.id, text: 'Check it' }); assert.deepEqual([from.text, from.until, from.kind], ['Check it', undefined, 'remind']);
+  for (const until of [undefined, null, 'x', NaN, t - 2 * H, t + 900 * 864e5]) assert.throws(() => lot.remind({ text: 'x', until }), /time/); assert.throws(() => lot.remind({ text: ' ', until: t + H })); lot.mark(own.id, 'done'); lot.time(own.id, t + H); assert.ok(lot.open.includes(own));
+});
