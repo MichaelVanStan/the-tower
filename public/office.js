@@ -60,6 +60,13 @@ export class Office {
     const [sx, sy, w, h] = this.map[name], g = this.g, X = Math.round(x - w / 2), Y = Math.round(y - h);
     if (flip) { g.save(); g.translate(X + w, Y); g.scale(-1, 1); g.drawImage(img, sx, sy, w, h, 0, 0, w, h); g.restore(); } else g.drawImage(img, sx, sy, w, h, X, Y, w, h);
   }
+  // A room as a small picture, to choose from: its furniture on the floor, and what hangs on the wall.
+  sample(cv, { floor = [], wall = [] }, color) {
+    const g = cv.getContext('2d'), { width: W, height: H } = cv, put = (n, x, y) => { const [sx, sy, w, h] = this.map[`t.${n}`]; g.drawImage(this.img, sx, sy, w, h, Math.round(x), Math.round(y - h), w, h); }, has = (n) => Object.hasOwn(this.map, `t.${n}`), w = (n) => this.map[`t.${n}`][2];
+    g.imageSmoothingEnabled = false; g.fillStyle = this.shade(color, .5); g.fillRect(0, 0, W, H); g.fillStyle = this.shade(color, .34); g.fillRect(0, H - 5, W, 5); const [first] = wall.filter(has), stand = []; let used = 3; for (const n of floor.filter(has)) if (used + w(n) <= W - 1 && stand.length < 3) { stand.push(n); used += w(n) + 3; }
+    if (first) { const low = stand.length > 1 && Math.max(...stand.slice(1).map((n) => this.map[`t.${n}`][3])); if (!low || used + w(first) <= W) put(first, W - w(first) - 3, 5 + this.map[`t.${first}`][3]); else if (low < 38) put(first, W - w(first) - 3, 3 + this.map[`t.${first}`][3]); }
+    let x = 3; for (const n of stand) { put(n, x, H); x += w(n) + 3; }
+  }
   rect(c, x, y, w, h) { this.g.fillStyle = c; this.g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
   shade(hex, k) { const v = [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k)))); return `rgb(${v})`; }
   bubble(icon, x, y, bg = '#f5efe2', ink = '#2a2530') {

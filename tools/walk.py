@@ -21,15 +21,26 @@ def knee(hip, foot, a, b):
     k = (a*a-b*b+d*d)/(2*d); s = np.sqrt(max(0, a*a-k*k)); ux, uy = dx/d, dy/d
     return hip[0]+ux*k+uy*s, hip[1]+uy*k-ux*s
 
-def walk(side, hair=None):
+def walk(side, hair=None, like=None, style=None):
+    """`like`: the same person in the first clothes, to find the shoulders and waist by. `style`: legs, shoe, belt, pads (colors), skirt (rows)."""
+    if like is not None: return dressed(side, hair, like, style or {})
+    return steps(side, hair, *measure(side))
+
+def measure(side):
     a = side.astype(int); R, G, B, on = a[..., 0], a[..., 1], a[..., 2], a[..., 3] > 0; h, w = on.shape
     pink = on & (R > 60) & (B > 45) & (G < np.minimum(R, B)*.3) & (R > B*.84); dark = on & (a[..., :3].max(-1) < 48)
     rows = np.nonzero(pink.sum(1) >= 4)[0]; top, waist = rows.min(), rows.max()
     navy = on & (B > R+6) & (np.arange(h)[:, None] > waist-1) & ~dark; belt = np.nonzero(navy[waist+1] | navy[waist+2])[0]; cx = (belt.min()+belt.max())/2
+    return top, waist, cx, pink, navy, dark
+
+def steps(side, hair, top, waist, cx, pink, navy, dark, style={}):
+    a = side.astype(int); R, B, on = a[..., 0], a[..., 2], a[..., 3] > 0; h, w = on.shape
     med = lambda m, d: tuple(int(v) for v in np.median(a[m][:, :3], axis=0)) if m.sum() > 2 else d
     bright = pink & (R > 200); shirt = med(bright, (255, 0, 255)); shirt2 = tuple(int(c*.72) for c in shirt); shirt3 = tuple(int(c*.55) for c in shirt)
     legs = med(navy & (B > 60), (33, 45, 84)); legs2 = tuple(int(c*.66) for c in legs)
     low = on & ~dark & ~navy & (np.arange(h)[:, None] >= h-4); shoe = med(low, (52, 40, 36)); shoe2 = tuple(int(c*.7) for c in shoe)
+    if 'legs' in style: legs = style['legs']; legs2 = tuple(int(c*.66) for c in legs)
+    if 'shoe' in style: shoe = style['shoe']; shoe2 = tuple(int(c*.7) for c in shoe)
     hands = on & ~dark & ~pink & ~navy & (np.arange(h)[:, None] > top+5) & (np.arange(h)[:, None] <= waist+2) & (np.arange(w) < cx-2) & (R > 90); hand = med(hands, (236, 170, 118)); hand2 = tuple(int(c*.78) for c in hand)
     pad = 5; W, H = w+2*pad, h+1; ground = H-1; cx += pad
     head = np.zeros((H, W, 4), np.uint8); keep = on & ~pink & (np.arange(h)[:, None] <= top+1); near = keep & ~dark; n4 = near.copy()
@@ -54,13 +65,26 @@ def walk(side, hair=None):
             limb(o, [hd, hd], 1.45, skin); limb(o, [sh, el, wr], 1.45, col, col2)
         arm(p, shirt3, shirt3, hand2, True)                       # far arm goes with the near leg
         leg(p+.5, legs2, tuple(int(c*.8) for c in legs2), shoe2); leg(p, legs, legs2, shoe)
-        for y in range(top, waist+2):                             # torso: narrow at the neck, straight below
+        for y in range(top, waist+2+style.get('skirt', 0)):       # torso: narrow at the neck, straight below
             k = min(1, .62+.16*(y-top)); x0, x1 = round(cx-4.3*k), round(cx+4.1*k); yy = y+up
-            o[yy, x0-1:x1+2] = (*INK, 255); o[yy, x0:x1+1] = (*(shirt if y < waist+1 else legs), 255); o[yy, x0:x0+2] = (*(shirt2 if y < waist+1 else legs2), 255)
+            o[yy, x0-1:x1+2] = (*INK, 255); o[yy, x0:x1+1] = (*(shirt if y < waist+1+style.get('skirt', 0) else legs), 255); o[yy, x0:x0+2] = (*(shirt2 if y < waist+1+style.get('skirt', 0) else legs2), 255)
+            if 'belt' in style and y == waist-1: o[yy, x0:x1+1] = (*style['belt'], 255)
         m = head[..., 3] > 0; moved = np.zeros_like(o); moved[up:] = head[:H-up]; m = moved[..., 3] > 0; o[m] = moved[m]
         arm(p+.5, shirt, shirt2, hand, False)
+        if 'pads' in style: limb(o, [(cx-.4, top+2.6+up)]*2, 1.6, style['pads'])
         out.append(o)
     return out
+
+def dressed(side, hair, like, style):
+    """The same walk in other clothes. Shirts differ too much to find the waist in, so it is taken from the first picture."""
+    top, waist, cx, *_ = measure(like); a = side.astype(int); on = a[..., 3] > 0; old = like[..., 3] > 0; h, w = on.shape
+    def overlap(dx, dy):
+        m = np.zeros_like(on); ys, xs = np.nonzero(old[:top]); ys, xs = ys+dy, xs+dx; ok = (ys >= 0) & (ys < h) & (xs >= 0) & (xs < w); m[ys[ok], xs[ok]] = True; return (m & on)[:top].sum() - (m ^ on)[:top].sum()
+    collar = (np.arange(h)[:, None] >= top-3) & (a[..., :3].min(-1) > 165) & on
+    if 'pads' in style: side = side.copy(); side[collar] = 0            # the collar and shoulder pads are drawn again
+    dx, dy = max(((x, y) for x in range(-3, 4) for y in range(-2, 3)), key=lambda d: overlap(*d)); top, waist, cx = top+dy, waist+dy, cx+dx
+    R, G, B = a[..., 0], a[..., 1], a[..., 2]; dark = on & (a[..., :3].max(-1) < 48); pink = on & (R > 60) & (B > 45) & (G < np.minimum(R, B)*.3) & (R > B*.84) & (np.arange(h)[:, None] >= top-1)
+    body = on & ~dark & ~pink & (np.arange(h)[:, None] > waist+1+style.get('skirt', 0)); return steps(side, hair, top, waist, cx, pink, body, dark, style)
 
 # Hair that falls past the collar has to be told apart from the arm behind it.
 HAIR = {1: lambda a, top, waist, cx, g: (a[..., 2] > a[..., 1]*1.25) & (a[..., 0] < 150) & (g[1] < cx-1) & (g[0] < top+9) | ((a[..., :3].max(-1) < 48) & (g[1] < cx-3) & (g[0] < top+5)),
