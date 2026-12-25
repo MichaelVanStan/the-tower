@@ -27,7 +27,7 @@ const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 2500;
 const orca = orcaIn(20000);
 
-const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
+const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undefined, (a, r) => lot.remind(r, a)), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0;
 const clients = new Set();
 let lastSent = '';
@@ -101,9 +101,9 @@ const actions = {
     const r = await moving.move(a, b, { office: office(), folder: ideas.folder(settings()), about: threads.about(a), now: () => known(b.terminal) }, orcaIn(180000), () => push()); if (n && !r.stays) lot.settle(a, n.sig); return r; // parked or not, it has been taken up
   },
   // Clear ends the conversation and keeps the worker; leave closes the worker's terminal and keeps the workspace.
-  clear: ({ terminal, force }) => leaving.clear(known(terminal), force === true),
+  async clear({ terminal, force }) { const a = known(terminal), r = await leaving.clear(a, force === true); if (!r.ask) threads.lost(a); return r; },
   unclear: ({ terminal }) => leaving.unclear(known(terminal)),
-  leave: ({ terminal, force, ch }) => leaving.leave(known(terminal), force === true, ch, threads.about(known(terminal))),
+  async leave({ terminal, force, ch }) { const a = known(terminal), r = await leaving.leave(a, force === true, ch, threads.about(a)); if (!r.ask) threads.lost(a); return r; },
   rehire: (b) => leaving.rehire(b, office(), orcaIn(180000), () => state.agents, () => push()),
   room: (b) => String(b.repo).startsWith('room:') ? nooks.set(b, state.agents.map(roomKey), settings().logos) : rooms.set(b, projects(), settings().logos),
   // For the launcher: a code that opens the page once, how many pages are open, and a way to stop.
@@ -116,10 +116,15 @@ const actions = {
     const i = lot.park(a, n.sig, want ? { kind: want.kind, text: want.text, options: want.options, about } : { text: n.headline || about || a.title || a.workspace, about }); threads.mark(a, 'seen'); return { id: i.id };
   },
   jot: async ({ id, text, repo }) => { if (repo && !projects().includes(repo)) throw new Error('Orca does not know that project'); return { id: lot.jot({ id, text, repo }).id }; },
+  // "Remind me Monday to check the draft": about a thread (`terminal`), about something here already (`id`: another time, or none), or about neither.
+  async remind({ id, terminal, text, until, repo }) {
+    if (id) return { id: lot.time(id, until, text).id }; const a = terminal ? known(terminal) : null; if (terminal && !a) throw new Error('that agent is no longer open'); if (repo && !projects().includes(repo)) throw new Error('Orca does not know that project');
+    return { id: lot.remind({ text, until, repo, about: a && threads.about(a) }, a).id };
+  },
   lot: async ({ id, what }) => { lot.mark(id, what); return { ok: true }; },
   // Opened, done, later or re-sorted. Opening a thread here also clears its unread dot in Orca.
-  async mark({ terminal, what, until, need }) {
-    const a = known(terminal), n = threads.note(a); threads.mark(a, what, { until, need }); if (n && ['done', 'later', 'unseen'].includes(what)) lot.settle(a, n.sig);
+  async mark({ terminal, what, until, need, why }) {
+    const a = known(terminal), n = threads.note(a); threads.mark(a, what, { until, need, why }); if (n && ['done', 'later', 'unseen'].includes(what)) lot.settle(a, n.sig);
     // Orca's dot covers a whole workspace, so leave it while a neighbour is still unread.
     if (what === 'seen' && a.unread && !state.agents.some((b) => b.id !== a.id && b.workspaceId === a.workspaceId && b.unread)) { await orca('worktree', 'set', '--worktree', `id:${a.workspaceId}`, '--read'); a.unread = false; }
     return { ok: true };
@@ -170,8 +175,8 @@ async function answer(req, res) {
     if (!same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
     try {
       const input = JSON.parse((await bytes(req, 1e5, 'Too large')).toString());
-      if (![actions.hire, actions.idea, actions.rehire, actions.room, actions.jot, actions.lot, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
-      const out = await act(input); if ([actions.mark, actions.room, actions.park, actions.jot, actions.lot].includes(act)) push(); else if (![actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
+      if (![actions.hire, actions.idea, actions.rehire, actions.room, actions.jot, actions.remind, actions.lot, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
+      const out = await act(input); if ([actions.mark, actions.room, actions.park, actions.jot, actions.remind, actions.lot].includes(act)) push(); else if (![actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
       return reply(200, out);
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
   }

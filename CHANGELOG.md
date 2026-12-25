@@ -8,5 +8,6 @@ The first version meant for everyone.
 - Read, answer and type in the terminal from one window, with the conversation and the terminal side by side in any split.
 - What an agent wants from you, picked out of its message, with answers to press.
 - Done, later, or parked. Ideas without a project, which can move to a floor when they turn into work.
+- Reminders in your own words, dates found in answers, and alerts from your computer when someone needs you.
 - Hire, clear and let go, all with a way back. Speech to text on your own computer.
 - A list of every key: press ?.

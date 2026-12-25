@@ -14,7 +14,7 @@
     <div id="divider" role="separator" tabindex="0" aria-label="Space for the conversation" aria-controls="talk" aria-valuemin="0" aria-valuemax="100" title="Drag to resize. Drag to an edge to hide that side. Double-click for the usual split" hidden></div>
     <div id="termbox"><pre id="term" tabindex="0" aria-label="Terminal"></pre><div class="termbar"><span id="typehint">Click the terminal to type in it.</span><button id="sendesc" title="Interrupts the agent, or closes the menu it is showing">Send Esc to agent</button><button id="type">Type in terminal</button></div></div></div>
   <footer><div id="need"></div><div class="chips" id="chips"></div>
-    <div class="compose"><textarea id="msg" aria-label="Reply to this agent" placeholder="Reply, or tap ` to talk"></textarea><button class="go" id="send">Send</button></div><div class="pics" id="pics" hidden></div>
+    <div class="compose"><textarea id="msg" aria-label="Reply to this agent" placeholder="Reply, or tap ` to talk"></textarea><button class="go" id="send">Send</button></div><div class="pics" id="pics" hidden></div><div class="remind" id="msgremind" hidden></div>
     <div class="foot"><button id="mic">Talk (`)</button><button id="done">Done (D)</button><button id="later" title="They come back at the time you choose">Later (L)</button><button id="park" title="Act on it later, with no set time. They go back to their desk, and it waits in the parking lot">Park (P)</button><button id="move" title="Start this idea on a project. A new worker there takes it over, with a summary and its files">Move to a floor</button><button id="clear" title="End this conversation. They stay on the project and wait in the staff room">Clear</button><button id="leave" title="Close this worker. The workspace and its files stay">Let go</button><button id="unread" class="link">Mark not opened</button><span class="after"><label for="after">After I send</label><select id="after"><option value="close">Snap back to the tower</option><option value="next">Open the next one</option><option value="stay">Stay here</option></select></span></div>
     <div class="chips" id="laters" hidden></div></footer>
 </section></div>
@@ -25,8 +25,13 @@
   <section><h3>While you write</h3><dl><dt>Enter</dt><dd>Send</dd><dt>Shift+Enter</dt><dd>New line</dd><dt>`</dt><dd>Start or stop talking, in an empty box</dd><dt><span data-alt>Alt</span>+V</dt><dd>Paste a picture</dd></dl></section>
   <section><h3>With the mouse</h3><dl><dt>Click</dt><dd>Someone to open their thread, a folded floor to open it, a free agent to start an idea</dd><dt>Drag</dt><dd>A free agent to a floor to hire them, or someone to the street door to let them go</dd></dl></section>
   </div><div class="foot"><button type="button" class="go">Close (Esc)</button></div></dialog>
+<dialog id="alerts" aria-labelledby="alertsh"><form method="dialog"><h1 id="alertsh">Alerts</h1>
+  <p class="m">A message from your computer while you are looking at something else, for as long as the tower is open in a tab. Never more than one at a time.</p><p class="m" id="alertsask" hidden>Your browser will ask you once if the tower may do this.</p>
+  <fieldset id="alertlevels"><legend>Tell me</legend></fieldset>
+  <label class="tick"><input type="checkbox" id="alertsound">With a sound</label><p id="alertserr" role="alert" hidden></p>
+  <div class="foot"><button class="go">Close</button><button type="button" id="alerttry">Show me one</button></div></form></dialog>
 <form id="hire" hidden aria-labelledby="hireh"><h1 id="hireh"></h1>
-  <label for="task" id="taskq">What should they work on?</label><textarea id="task" placeholder="Leave this empty to sit them down first and tell them later"></textarea><div class="pics" id="taskpics" hidden></div>
+  <label for="task" id="taskq">What should they work on?</label><textarea id="task" placeholder="Leave this empty to sit them down first and tell them later"></textarea><div class="pics" id="taskpics" hidden></div><div class="remind" id="taskremind" hidden></div>
   <div class="pair"><div><label for="project">Project</label><select id="project"></select></div><div><label for="kind">Agent</label><select id="kind"></select></div></div>
   <div id="spacerow"><label for="space">Where they work</label><select id="space"></select></div><p class="m" id="ideanote" hidden></p>
   <div id="namerow"><label for="newname">Name of the workspace</label><input id="newname" maxlength="60" autocomplete="off"></div>

@@ -70,7 +70,7 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 | `settings.json` | Your settings. Only what differs from `office.config.json` |
 | `logos.json` | Your own logos: `{ "name": [nine rows of nine characters] }`, in the letters `public/logos.js` explains |
 | `rooms.json`, `spaces.json` | What floors and rooms look like, including changes made in the page. Wins over your settings |
-| `parked.json` | Your parking lot. What you tick off is kept for 30 days |
+| `parked.json` | Your parking lot and reminders. What you tick off is kept for 30 days |
 | `threads.json`, `hires.json`, `left.json`, `pictures/` | What each thread needs, who you hired, who you let go, pictures you pasted. Nothing deletes pictures for you |
 | `*.damaged-…` | A file the tower could not read, set aside so it could start. Safe to delete once you miss nothing |
 | `key` | Lets a browser open your tower. Treat it like a password |
@@ -100,7 +100,11 @@ Tap ` to talk, and tap it again to stop.
 
 **What it needs from you** is listed above the reply box: each question, each thing only you can do, and optional offers, wherever they are in the message. Press an answer to put it in your reply, and press a question to see it marked in the message. A long answer starts with a few key points, "In short". Claude Haiku picks these out a few seconds after an agent finishes, so check the message itself before a decision that matters.
 
-**Parking lot.** For what you have read and will act on later, with no set time. Press P, and they go back to their desk with a "Parked" sign, while a van in their project's colors waits below the street. Next to each question or offer, Park keeps only that one. To park an idea of your own, press "Write down an idea" in the list, then "Park it". Click a van, or its line in the list, to go back to the thread or give the idea to a worker. A blue P over someone means something of theirs is parked. It stays until you answer it or press Done, also when the agent moves on or is let go. Use Later (L) instead when you want to be reminded.
+**Parking lot.** For what you have read and will act on later, with no set time. Press P, and they go back to their desk with a "Parked" sign, while a van in their project's colors waits below the street. Next to each question or offer, Park keeps only that one. To park an idea of your own, press "Write down an idea" in the list, then "Park it". Click a van, or its line in the list, to go back to the thread or give the idea to a worker. A blue P over someone means something of theirs is parked. It stays until you answer it or press Done, also when the agent moves on or is let go. Use Later (L) instead when you want it back at a set time.
+
+**Reminders.** Type or say "Remind me Monday to check the draft" in a reply or in the card for a new worker. Send turns into "Remind me", and the agent gets nothing. It waits in Upcoming and goes on top of Important when its time comes. Later (L) also takes a time of your own: "Monday 3 pm, to check the draft". When an answer names a time, like "the import runs tonight at 9", the thread offers to come back just after it.
+
+**Alerts** come from your computer when someone starts to need you while you look at something else. Press Alerts in the panel, choose what you want to hear about, and allow it in the browser. There is never more than one at a time. The tower has to be open in a tab, which can be in the background.
 
 **Your last message** stays at the top of every thread you open, above the conversation and the terminal. A short one, like "yes", also shows what it was an answer to. Open it for the whole message and what you said before it. For Claude it comes from Claude Code's own history on this computer; for other agents, Orca keeps only the start of it.
 
@@ -126,7 +130,7 @@ Tap ` to talk, and tap it again to stop.
 - `floors`: `auto`, `projects` or `threads`, as explained above. `openOrca`: `false` leaves Orca closed when the tower starts with your computer.
 - `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `sleepAfterHours`: when they fall asleep.
 - `packAwayAfterDays`, and `packAwayOpenAfterDays` for something unread, set aside or parked: when quiet threads are packed away. Someone who needs you never is. `ownFloorFromThreads`: how many desks make a floor of its own.
-- `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `bench`: the free agents the kitchen always has, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.
+- `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `alerts`: `need` (everyone who needs you, and reminders), `now` (only what can't wait), `all` (also what is there to read) or `off`. Each browser asks before the first one, and the choice in the page wins. `bench`: the free agents the kitchen always has, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.
 - `kitchen.projects`: projects for loose threads, which get no floor. `kitchen.ideas`: the folder for ideas, `~/kitchen-ideas` unless you choose another.
 - `rooms`, per project: `label`, `short` (for tight spots), `color`, `logo` (a name from `public/logos.js` or your `logos.json`; without one it is the first letter), `theme` (a furniture set from `public/themes.js`) or your own `floor` and `wall` lists, `star` (goes first), `keep` (never packed away).
 
@@ -138,11 +142,11 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `server.mjs`: the bridge between Orca and the page. `orca.mjs` finds Orca's command, `private.mjs` reads your settings, `saved.mjs` keeps the other files in your private area.
 - `launch.mjs`: starts, stops and opens the tower, and starts it when you sign in. `lock.mjs`: the key.
 - `threads.mjs`, `triage.mjs`: what each thread needs, its questions and key points, and what you did about it.
-- `lot.mjs`, `public/lot.js`: the parking lot, on disk and what goes in and out of it.
+- `lot.mjs`, `public/lot.js`: the parking lot and reminders, on disk and what goes in and out of them.
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
 - `rooms.mjs`: gives new projects their look, once, and keeps your changes. `ideas.mjs`: the folder for ideas. `moving.mjs`: what a new worker gets when an idea moves to a floor.
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
-- `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
+- `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
 - `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions.
 - `npm test` runs the tests against a stand-in for Orca, so it never touches your agents.
