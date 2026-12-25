@@ -2,11 +2,15 @@
 
 A pixel-art view of every coding agent you run in [Orca](https://github.com/stablyai/orca). Each project is a floor, and agents who need you line up in your penthouse, next to a board of what is important, upcoming and to read. Only have one project? Then each idea gets a room of its own.
 
-![The tower: a floor for each project, and the agents who need you in the penthouse](docs/pictures/tower.png)
+![The tower at work: three agents finish, take the elevator and line up in the penthouse](docs/pictures/tower.gif)
 
 Click someone to read what they did, answer, or type in their terminal. Orca stays the engine; this page reads its state and sends your replies.
 
-![A thread: your last message on top, the key points, and each question with its answers above the reply box](docs/pictures/thread.png)
+![Opening a thread: make room for the terminal, press an answer to each question, add a few words, and send](docs/pictures/chat.gif)
+
+Drag a free agent to a floor to hire them. Drop someone outside the building to take them off their project, and they parachute down and walk back in, free for new work.
+
+<img src="docs/pictures/hire.gif" width="60%" alt="A free agent is dropped on a floor, gets a task and sits down at a new desk"> <img src="docs/pictures/parachute.gif" width="38%" alt="Someone is dropped outside, opens a parachute, lands and takes the elevator to the kitchen">
 
 ## Start
 
@@ -49,7 +53,7 @@ The tower picks this by itself. To look at one of several projects this way, cho
 2. Run `npm run guard` once. It keeps your private details out of your commits (see below).
 3. Start in the page: the three dots on a sign change its name, color, furniture and logo.
 4. Then `private/settings.json`, for everything under Settings. You can do all this without touching the code, so updates never clash with it.
-5. To change the code: it is plain JavaScript with nothing to build. Files in `public/` show after a reload, the others after `npm run restart`. `npm test` checks your work.
+5. To change the code: it is plain JavaScript with nothing to build. Files in `public/` show after a reload, the others after `npm run restart`. `npm test` checks your work; on Windows it needs Node 22 or newer.
 
 | To change | Look in |
 |---|---|
@@ -59,7 +63,7 @@ The tower picks this by itself. To look at one of several projects this way, cho
 | What counts as urgent, to do or to read | `triage.mjs` |
 | Who waits where | `public/where.js` |
 
-To get later improvements, press **Sync fork** on GitHub, then `git pull` and `npm run restart`. Improvements of your own are welcome as a pull request.
+To get later improvements, press **Sync fork** on GitHub, then `git pull` and `npm run restart`. `CHANGELOG.md` says what is new. Improvements of your own are welcome as a pull request.
 
 ## Your private area
 
@@ -72,6 +76,7 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 | `rooms.json`, `spaces.json` | What floors and rooms look like, including changes made in the page. Wins over your settings |
 | `parked.json` | Your parking lot and reminders. What you tick off is kept for 30 days |
 | `threads.json`, `hires.json`, `left.json`, `pictures/` | What each thread needs, who you hired, who you let go, pictures you pasted. Nothing deletes pictures for you |
+| `*.damaged-…` | A file the tower could not read, set aside so it could start. Safe to delete once you miss nothing |
 | `key` | Lets a browser open your tower. Treat it like a password |
 | `startup.json`, `tower.log` | How it starts when you sign in, and what went wrong if it stopped |
 | `words.txt` | Words that must never be shared, one per line: project names, your name, your email |
@@ -80,7 +85,20 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 
 ## Use
 
-W new worker, N next, O reopen the last thread, Escape snap back, F full screen, T conversation or terminal, B both, D done, L later, P park, R reply, M manage workers, tap ` to talk and tap it again to stop, Ctrl+` to tell the tower what to do. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back. Q opens and closes your last message. Click the terminal to type in it; Escape still snaps back, and "Send Esc to agent" passes one on. Paste a picture, or press Alt+V (Option+V on a Mac), in a reply, a new worker's task or the terminal.
+| Key | In the tower | | Key | In a thread |
+|---|---|---|---|---|
+| N | Open the next thread that needs you | | R | Reply |
+| O | Open the last thread again | | D, L, P | Done, later, or park |
+| W | New worker | | T, B | Conversation or terminal, or both |
+| M | Manage workers | | F | Full screen |
+| ` | Tell the tower what to do | | Q | Your last message, in full |
+| ? | Every key and what it does | | Esc | Back to the tower |
+
+In a thread, tap ` to talk, and tap it again to stop. Ctrl+` tells the tower what to do from anywhere.
+
+**Hiring and letting go.** Drag a free agent to a floor to hire them. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back.
+
+**Typing.** Click the terminal to type in it; Escape still snaps back, and "Send Esc to agent" passes one on. Paste a picture, or press Alt+V (Option+V on a Mac), in a reply, a new worker's task or the terminal.
 
 **Conversation and terminal.** The buttons at the top of a thread show the conversation, the terminal, or both. With both, drag the divider to give one of them more room, or drag it to an edge to hide that side. Double-click it for the usual split. All of it is remembered, and full screen remembers its own choice.
 
@@ -129,7 +147,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 
 ## Files
 
-- `server.mjs`: the bridge between Orca and the page. `orca.mjs` finds Orca's command, `private.mjs` reads your private area.
+- `server.mjs`: the bridge between Orca and the page. `orca.mjs` finds Orca's command, `private.mjs` reads your settings, `saved.mjs` keeps the other files in your private area.
 - `launch.mjs`: starts, stops and opens the tower, and starts it when you sign in. `lock.mjs`: the key.
 - `threads.mjs`, `triage.mjs`: what each thread needs, its questions and key points, and what you did about it.
 - `lot.mjs`, `public/lot.js`: the parking lot and reminders, on disk and what goes in and out of them.
@@ -138,7 +156,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
 - `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `spoken.js` knows the commands you can say, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
-- `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions.
+- `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions. `node tools/film.mjs` films the demo again for the moving pictures above, after a change to how things look (needs Chrome and ffmpeg).
 - `npm test` runs the tests against a stand-in for Orca, so it never touches your agents.
 
 ## Why it works this way

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { ROOT, PRIVATE as DATA, settings, defaults, problem } from './private.mjs';
+import { setAside } from './saved.mjs';
 import { orcaIn } from './orca.mjs';
 import { Lock } from './lock.mjs';
 import { ThreadStore } from './threads.mjs';
@@ -57,7 +58,7 @@ const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: 
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
 const noted = (a) => { const n = threads.note(a); return n && { ...n, parkedAt: lot.since(a, n.sig) }; };
 function push(force) {
-  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a), off: leaving.isOff(a) })), lot: lot.open, error: state.error, problem: problem(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
+  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a), off: leaving.isOff(a) })), lot: lot.open, error: state.error, problem: problem() ?? setAside(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
   if (!force && body === lastSent) return;
   lastSent = body;
   for (const c of clients) c.write(`data: ${body}\n\n`);
@@ -135,13 +136,16 @@ const actions = {
 const bytes = async (req, max, why) => { const parts = []; let size = 0; for await (const c of req) { size += c.length; if (size > max) throw new Error(why); parts.push(c); } return Buffer.concat(parts); };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf' };
 const same = (t) => typeof t === 'string' && t.length === TOKEN.length && timingSafeEqual(Buffer.from(t), Buffer.from(TOKEN));
-const server = http.createServer(async (req, res) => {
-  const reply = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', ...(req.method === 'POST' && !req.complete ? { Connection: 'close' } : {}) }); // refused before it was all read: that connection can't be used again
+// The page loads nothing from elsewhere, so text from an agent can't make it either. Pasted pictures are blobs; the page sets some styles itself.
+const ONLY_US = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
+const server = http.createServer((req, res) => answer(req, res).catch((e) => { console.error(`Could not answer ${req.method} ${String(req.url).split('?')[0].slice(0, 100)}:`, e.message); if (res.headersSent) return res.destroy(); res.writeHead(500, { Connection: 'close' }); res.end(); })); // one bad request must not stop the tower
+async function answer(req, res) {
+  const reply = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', ...(type.startsWith('text/html') ? { 'Content-Security-Policy': ONLY_US } : {}), ...(req.method === 'POST' && !req.complete ? { Connection: 'close' } : {}) }); // refused before it was all read: that connection can't be used again
     res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
   const hosts = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
   if (!hosts.includes(req.headers.host)) return reply(403, { error: 'Local use only' });
   if (req.headers.origin && !hosts.some((h) => req.headers.origin === `http://${h}`)) return reply(403, { error: 'Wrong origin' });
-  const url = new URL(req.url, 'http://localhost');
+  let url, at; try { url = new URL(req.url, 'http://localhost'); at = decodeURIComponent(url.pathname); } catch { return reply(400, { error: 'Bad address' }); }
 
   if (url.pathname === '/api/hello') return reply(200, { proof: lock.prove(String(url.searchParams.get('nonce')).slice(0, 100)) });
   if (url.pathname === '/api/unlock') {
@@ -172,8 +176,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'POST' || !act) return reply(404, { error: 'Not found' });
     if (!same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
     try {
-      let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1e5) throw new Error('Too large'); }
-      const input = JSON.parse(raw);
+      const input = JSON.parse((await bytes(req, 1e5, 'Too large')).toString());
       if (![actions.hire, actions.idea, actions.rehire, actions.room, actions.jot, actions.remind, actions.lot, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
       const out = await act(input); if ([actions.mark, actions.room, actions.park, actions.jot, actions.remind, actions.lot].includes(act)) push(); else if (![actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
       return reply(200, out);
@@ -181,11 +184,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/office.config.json') return reply(200, same(req.headers['x-office-token']) ? config() : defaults()); // without the key, only what everyone has
   const base = url.pathname.startsWith('/concepts/') ? path.join(ROOT, 'art') : path.join(ROOT, 'public');
-  const file = path.normalize(path.join(base, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
+  const file = path.normalize(path.join(base, at === '/' ? 'index.html' : at));
   if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return reply(404, 'Not found', 'text/plain');
   let body = fs.readFileSync(file);
   if (file.endsWith('index.html')) body = body.toString().replace('__SYSTEM__', process.platform);
   reply(200, body, TYPES[path.extname(file)] ?? 'application/octet-stream');
-});
+}
 server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. If the tower is already running, open http://localhost:${PORT}. Otherwise choose another port with PORT.` : e.message); process.exit(e.code === 'EADDRINUSE' ? 98 : 1); });
 server.listen(PORT, '127.0.0.1', () => console.log(`The tower is running. Open it with your private link, which each browser needs only once:\n\n  http://localhost:${PORT}/#key=${lock.key}\n\nDemo, no key needed: http://localhost:${PORT}/?demo=1`));

@@ -2,7 +2,9 @@
 // lists its questions and key points; it takes longer, so sorting does not wait for it. Both use Claude Haiku through the
 // Claude Code login already on this machine, with tools, hooks, MCP and settings switched off.
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { bare } from './public/pick.js';
 
 export const NEEDS = ['decide', 'act', 'review', 'none'], KINDS = ['answer', 'do', 'offer'];
@@ -56,11 +58,16 @@ Write each item in at most 30 words. Use only what the conversation says. When s
 const texts = { type: 'array', maxItems: 8, items: { type: 'string' } }, SUMS = { type: 'object', additionalProperties: false, required: ['items'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'aim', 'decided', 'made', 'open'], properties: { id: { type: 'integer' }, aim: { type: 'string' }, decided: texts, made: texts, open: texts } } } } };
 export async function sumUp({ title, talk }, how) { const r = await ask(SUM, SUMS, [{ title, message: talk.map((t) => `[${t.who === 'you' ? 'person' : 'agent'}]\n${t.text}`).join('\n\n') }], (m) => clip(m, 8000, 24000), 'Do this for the thread above.', { timeout: 45000, ...how }); if (!r.items[0]?.aim) throw new Error('No summary'); return r.items[0]; }
 export async function pickOut(threads, how) { const r = await ask(PICK, PICKS, threads.map((t) => ({ ...t, finished: moment(t.since ?? Date.now()) })), (m) => clip(m, 3000, 6000), 'Do this for every thread above.', how); return { ...r, items: r.items.map((i) => ({ id: i.id, ...tidy(i, threads[i.id].message, threads[i.id].since) })) }; }
+// Finds Claude Code. When npm installed it on Windows, `claude` is a script node can't start by itself, so its program is used.
+export function findClaude({ system = process.platform, env = process.env, exists = fs.existsSync } = {}) {
+  if (env.CLAUDE_BIN) return env.CLAUDE_BIN; if (system !== 'win32') return 'claude'; const dirs = (Object.entries(env).find(([k]) => k.toUpperCase() === 'PATH')?.[1] ?? '').split(';').filter(Boolean);
+  return dirs.flatMap((d) => ['claude.exe', 'node_modules/@anthropic-ai/claude-code/bin/claude.exe'].map((f) => path.win32.join(d, f))).find((f) => exists(f)) ?? 'claude';
+}
 function ask(system, schema, threads, part, last, { model = 'claude-haiku-5-5', timeout = 60000 } = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ORCA_|CLAUDE)/.test(k)));
   const args = ['-p', '--model', model, '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--system-prompt', system, '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence'];
   return new Promise((ok, fail) => {
-    const p = spawn(process.env.CLAUDE_BIN || 'claude', args, { env, cwd: os.tmpdir(), windowsHide: true, timeout }); let out = '', err = '';
+    const p = spawn(findClaude(), args, { env, cwd: os.tmpdir(), windowsHide: true, timeout }); let out = '', err = '';
     p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; }); p.on('error', fail);
     p.on('close', () => { try { const j = JSON.parse(out), r = j.structured_output ?? JSON.parse(j.result); if (j.is_error) throw new Error(j.result); if (threads.length === 1 && r.items.length) r.items = [{ ...r.items[0], id: 0 }]; // with one thread it sometimes counts from 1
       ok({ items: r.items.filter((i) => threads[i.id] !== undefined), cost: j.total_cost_usd, ms: j.duration_ms }); } catch (e) { fail(new Error(`${e.message}: ${(err || out).slice(0, 300)}`)); } });

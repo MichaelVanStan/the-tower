@@ -1,6 +1,6 @@
 {
   "name": "the-tower",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "A pixel-art office tower for the coding agents you run in Orca",
   "private": true,
   "license": "MIT",

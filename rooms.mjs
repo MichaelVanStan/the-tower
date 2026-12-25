@@ -1,14 +1,14 @@
 // Floors. A project Orca knows but nobody has set up gets a name, a colour and furniture, once, so it looks the same
 // from then on. Changes made in the page are kept here too, in rooms.json in your private folder, and win over your settings.
-import fs from 'node:fs';
 import path from 'node:path';
+import { load, save } from './saved.mjs';
 import { THEMES, design } from './public/themes.js';
 import { LOGOS } from './public/logos.js';
 
 const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : undefined);
 export class Rooms {
-  constructor(dir, file = 'rooms.json') { this.file = path.join(dir, file); this.saved = Object.assign(Object.create(null), fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {}); }
-  write() { fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(`${this.file}.new`, JSON.stringify(this.saved, null, 1)); fs.renameSync(`${this.file}.new`, this.file); }
+  constructor(dir, file = 'rooms.json') { this.file = path.join(dir, file); this.saved = Object.assign(Object.create(null), load(this.file, {})); }
+  write() { save(this.file, this.saved); }
   // saved[repo] = { auto: the look it was given, set: what the person changed }. In spaces.json the key is a workspace or a
   // thread, `of` its project, and the name on its sign is left out, because that follows the work.
   meet(list, config = { rooms: {} }) {

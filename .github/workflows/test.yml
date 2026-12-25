@@ -1,5 +1,5 @@
 name: Test
-# Windows and Linux on every push. The Mac, and voice, run when started by hand, because they use more of the free minutes.
+# Windows and Linux on every push, and the oldest Node that is supported. The Mac, and voice, run when started by hand, because they use more of the free minutes.
 on:
   push: { branches: [main] }
   pull_request:
@@ -9,13 +9,13 @@ jobs:
   test:
     strategy:
       fail-fast: false
-      matrix: { os: "${{ fromJSON(github.event_name == 'push' && '[\"ubuntu-latest\",\"windows-latest\"]' || '[\"ubuntu-latest\",\"windows-latest\",\"macos-latest\"]') }}" }
+      matrix: { os: "${{ fromJSON(github.event_name == 'push' && '[\"ubuntu-latest\",\"windows-latest\"]' || '[\"ubuntu-latest\",\"windows-latest\",\"macos-latest\"]') }}", node: [22], include: [{ os: ubuntu-latest, node: 20 }] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: "${{ matrix.node }}" }
       - run: npm test
       - name: Voice on a Mac
         if: runner.os == 'macOS'

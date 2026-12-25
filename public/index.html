@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="office-system" content="__SYSTEM__"><title>The Tower</title><link rel="stylesheet" href="style.css"></head>
+<meta name="office-system" content="__SYSTEM__"><title>The Tower</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%2315131a' d='M2 1h12v15H2z'/%3E%3Cpath fill='%23f2b63c' d='M3 2h10v3H3z'/%3E%3Cpath fill='%238b5cf6' d='M3 6h10v3H3z'/%3E%3Cpath fill='%232fa89a' d='M3 10h10v3H3z'/%3E%3Cpath fill='%23fff6d8' d='M4 3h2v1H4zM10 3h2v1h-2zM4 7h2v1H4zM10 7h2v1h-2zM4 11h2v1H4zM7 13h2v3H7z'/%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"></head>
 <body>
 <main id="floor"><canvas id="pent" aria-hidden="true" hidden></canvas><canvas id="office" aria-label="The tower. Every agent is also listed in the panel."></canvas>
   <div id="tip" hidden></div><div id="notice" role="status" hidden></div></main>
@@ -19,6 +19,12 @@
     <div class="chips" id="laters" hidden></div></footer>
 </section></div>
 <dialog id="shot" aria-label="Picture"><img alt="The picture, large"><div class="foot"><a id="shottab" target="_blank">Open in a new tab</a><button type="button">Close (Esc)</button></div></dialog>
+<dialog id="keys" aria-labelledby="keysh"><h2 id="keysh">Keys</h2><div class="cols">
+  <section><h3>In the tower</h3><dl><dt>N</dt><dd>Open the next thread that needs you</dd><dt>O</dt><dd>Open the last thread again</dd><dt>W</dt><dd>New worker</dd><dt>M</dt><dd>Manage workers</dd><dt>`</dt><dd>Tell the tower what to do. Ctrl+` does that from anywhere</dd><dt>?</dt><dd>This list</dd></dl></section>
+  <section><h3>In a thread</h3><dl><dt>R</dt><dd>Reply</dd><dt>D</dt><dd>Done</dd><dt>L</dt><dd>Later, at a time you choose</dd><dt>P</dt><dd>Park, with no set time</dd><dt>Q</dt><dd>Your last message, in full</dd><dt>T</dt><dd>Conversation or terminal</dd><dt>B</dt><dd>Both</dd><dt>F</dt><dd>Full screen</dd><dt>Esc</dt><dd>Back to the tower</dd></dl></section>
+  <section><h3>While you write</h3><dl><dt>Enter</dt><dd>Send</dd><dt>Shift+Enter</dt><dd>New line</dd><dt>`</dt><dd>Start or stop talking, in an empty box</dd><dt><span data-alt>Alt</span>+V</dt><dd>Paste a picture</dd></dl></section>
+  <section><h3>With the mouse</h3><dl><dt>Click</dt><dd>Someone to open their thread, a folded floor to open it, a free agent to start an idea</dd><dt>Drag</dt><dd>A free agent to a floor to hire them, or someone to the street door to let them go</dd></dl></section>
+  </div><div class="foot"><button type="button" class="go">Close (Esc)</button></div></dialog>
 <dialog id="alerts" aria-labelledby="alertsh"><form method="dialog"><h1 id="alertsh">Alerts</h1>
   <p class="m">A message from your computer while you are looking at something else, for as long as the tower is open in a tab. Never more than one at a time.</p><p class="m" id="alertsask" hidden>Your browser will ask you once if the tower may do this.</p>
   <fieldset id="alertlevels"><legend>Tell me</legend></fieldset>

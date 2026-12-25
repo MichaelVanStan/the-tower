@@ -34,7 +34,7 @@ export class Office {
     const cv = document.createElement('canvas'); cv.width = this.img.width; cv.height = this.img.height; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(this.img, 0, 0);
     this.chest = Array.from({ length: 12 }, (_, i) => { const [x, y, w, h] = this.map[`p${i}.front`], d = g.getImageData(x, y, w, h).data; let top = h, l = w, r = 0; for (let j = 0; j < h; j++) { const on = []; for (let k = 0; k < w; k++) { const o = (j * w + k) * 4; if (d[o + 3] && d[o] > 60 && d[o + 2] > 45 && d[o + 1] < Math.min(d[o], d[o + 2]) * .3) on.push(k); } if (on.length > 3) { top = Math.min(top, j); l = Math.min(l, on[0]); r = Math.max(r, on.at(-1)); } } return { x: Math.round((l + r) / 2), y: top }; });
     let last = performance.now();
-    const tick = (now) => { requestAnimationFrame(tick); if (now - last < 40 && !this.due) return; this.due = false; const dt = Math.min(.1, (now - last) / 1000); last = now; this.move(dt); this.draw(now / 1000); };
+    const tick = (now) => { requestAnimationFrame(tick); if (now - last < 40 && !this.due) return; this.due = false; const dt = Math.min(.1, (now - last) / 1000); last = now; this.move(dt); if (!this.covered()) this.draw(now / 1000); };
     requestAnimationFrame(tick);
   }
   tint(hex) { // recolour the key-magenta shirts
@@ -44,7 +44,7 @@ export class Office {
     for (let i = 0; i < p.length; i += 4) if (p[i] > 60 && p[i + 2] > 45 && p[i + 1] < Math.min(p[i], p[i + 2]) * .3 && p[i] > p[i + 2] * .84) { const k = Math.max(p[i], p[i + 2]) / 235; for (let j = 0; j < 3; j++) p[i + j] = Math.min(255, rgb[j] * k); }
     g.putImageData(d, 0, 0); this.tints.set(hex, c); return c;
   }
-  looks = new Map();
+  looks = new Map(); covered = () => false; // is something over the whole picture? Then people still walk, but nothing is drawn
   roomOf(repo) { const set = Object.hasOwn(this.config.rooms, repo) ? this.config.rooms[repo] : {}; if (!this.looks.has(repo)) this.looks.set(repo, design(repo ?? '')); const r = { ...this.looks.get(repo), ...(set.floor ? { theme: null } : {}), ...set }, t = THEMES[r.theme]; return t ? { ...r, floor: t.floor, wall: t.wall } : r; }
   logo(repo) { const r = this.roomOf(repo), k = `${r.color}|${r.logo ?? r.label}`; this.logos ??= new Map(); if (!this.logos.has(k)) this.logos.set(k, emblem(r, this.shade(r.color, .42), this.config?.logos)); return this.logos.get(k); }
   // The same emblem as a picture for the side panel, on the project's colour.

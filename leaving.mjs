@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { load, save } from './saved.mjs';
 
 const CLEAR = { claude: '/clear', codex: '/new' }, TAILS = [4e5, 4e6, 4e7], KEEP = 30, UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -22,8 +23,8 @@ function lastSaid(file) {
   } finally { fs.closeSync(fd); }
 }
 export class Leaving {
-  constructor(dir, orca, hires) { Object.assign(this, { orca, hires, file: path.join(dir, 'left.json'), cleared: new Map(), off: new Map() }); this.left = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : []; }
-  save() { this.left = this.left.slice(0, KEEP); fs.writeFileSync(this.file, JSON.stringify(this.left, null, 1)); }
+  constructor(dir, orca, hires) { Object.assign(this, { orca, hires, file: path.join(dir, 'left.json'), cleared: new Map(), off: new Map() }); this.left = load(this.file, []); }
+  save() { this.left = this.left.slice(0, KEEP); save(this.file, this.left); }
   list() { return this.left.map(({ id, repo, workspace, title, about, at }) => ({ id, repo, workspace, title, about, at })); }
   async conversation(a) {
     if (a.type !== 'claude' || !a.path) return null; let said = a.message;

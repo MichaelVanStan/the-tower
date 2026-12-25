@@ -1,0 +1,14 @@
+# What is new
+
+## 1.0.0
+
+The first version meant for everyone.
+
+- Every project is a floor, and agents who need you line up in the penthouse. With one project, every thread gets a room.
+- Read, answer and type in the terminal from one window, with the conversation and the terminal side by side in any split.
+- What an agent wants from you, picked out of its message, with answers to press.
+- Done, later, or parked. Ideas without a project, which can move to a floor when they turn into work.
+- Reminders in your own words, dates found in answers, and alerts from your computer when someone needs you.
+- Hire, clear and let go, all with a way back. Start a new thread at the same desk.
+- Tell the tower what to do, by voice or by typing. Speech becomes text on your own computer.
+- A list of every key: press ?.
