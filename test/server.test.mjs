@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 
-const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tower test ')), PORT = 4391, URL_ = `http://localhost:${PORT}`, mine = path.join(DIR, 'settings.json'); let server, token, key, log = '';
+import net from 'node:net'; const free = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); }); // a port of its own, so two runs at once don't meet
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tower test ')), PORT = await free(), URL_ = `http://localhost:${PORT}`, mine = path.join(DIR, 'settings.json'); let server, token, key, log = '';
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`Timed out. Server said: ${log}`); await new Promise((ok) => setTimeout(ok, 100)); } };
 async function state(good) { // the next state the page would get that fits
   const stop = new AbortController(), late = setTimeout(() => stop.abort(new Error('The page never got the expected state')), 20000), r = await fetch(`${URL_}/api/events?token=${token}`, { signal: stop.signal }); let text = '';
