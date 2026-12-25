@@ -12,7 +12,19 @@ Drag a free agent to a floor to hire them. Drop someone outside the building to 
 
 <img src="docs/pictures/hire.gif" width="60%" alt="A free agent is dropped on a floor, gets a task and sits down at a new desk"> <img src="docs/pictures/parachute.gif" width="38%" alt="Someone is dropped outside, opens a parachute, lands and takes the elevator to the kitchen">
 
-## Start
+## Start the easy way
+
+You don't need to know how to code. Copy this, paste it to the coding agent on your computer (Claude Code, Codex, Cursor or another), and put the address of this page where it says so. Then answer what it asks:
+
+```
+Set up The Tower on this computer for me. It is at: PASTE THE ADDRESS HERE
+Read the file SETUP.md there first, and follow the part "For the agent".
+I am not a programmer: do the technical steps yourself, use plain words, and ask me before you install anything.
+```
+
+It gets what is missing, adds your projects with the names and colors you like, and opens the tower. [SETUP.md](SETUP.md) is what it follows, and has more to ask for later, such as "Update the tower".
+
+## Start by hand
 
 You need [Node](https://nodejs.org) 20 or newer and Orca, open and running. Works on Windows; Mac and Linux are new and less tested.
 
@@ -159,6 +171,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `links.js` the web addresses, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `spoken.js` knows the commands you can say, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
 - `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. The large pictures go in `art/`, which git ignores, and `python tools/slice.py` turns them into sprites (needs numpy, scipy and Pillow). `node tools/film.mjs` films the demo again for the moving pictures above, after a change to how things look (needs Chrome and ffmpeg).
+- `SETUP.md`: how an agent sets the tower up for someone. `AGENTS.md`: what an agent should know before it changes something here.
 - `npm test` runs the tests against a stand-in for Orca, so it never touches your agents.
 
 ## Why it works this way
