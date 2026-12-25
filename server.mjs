@@ -15,6 +15,8 @@ import { Rooms } from './rooms.mjs';
 import { SavedLot } from './lot.mjs';
 import { roomKey } from './public/one.js';
 import { Ideas } from './ideas.mjs';
+import { Moving } from './moving.mjs';
+import { sumUp } from './triage.mjs';
 import { lastAsks, trailingQuestion } from './asked.mjs';
 import { Pictures } from './pictures.mjs';
 import { transcribe } from './voice/voice.mjs';
@@ -24,7 +26,7 @@ const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 2500;
 const orca = orcaIn(20000);
 
-const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), pictures = new Pictures(DATA), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
+const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0;
 const clients = new Set();
 let lastSent = '';
@@ -91,6 +93,11 @@ const actions = {
   async idea(b) {
     await ideas.make(repos, settings()); if (!ideas.find(repos, settings())) { repos = (await orca('repo', 'list')).repos; spaces = (await orca('worktree', 'ps', '--limit', '500')).worktrees; }
     const p = office().projects.find((x) => x.id === ideas.find(repos, settings())?.id); if (!p) throw new Error('Orca did not take the folder for ideas'); return hires.start({ ...b, project: p.id, space: p.spaces[0]?.id ?? null, name: 'Ideas' }, office(), orcaIn(180000), () => push());
+  },
+  // An idea turned into real work: a new worker on a project's floor takes it over, and the idea leaves the kitchen.
+  async move(b) {
+    const a = known(b.terminal), n = threads.note(a), at = ideas.find(repos, settings()); if (!at || a.repo !== at.displayName) throw new Error('only an idea can move to a floor'); if (b.project === at.id) throw new Error('choose a project');
+    const r = await moving.move(a, b, { office: office(), folder: ideas.folder(settings()), about: threads.about(a), now: () => known(b.terminal) }, orcaIn(180000), () => push()); if (n && !r.stays) lot.settle(a, n.sig); return r; // parked or not, it has been taken up
   },
   // Clear ends the conversation and keeps the worker; leave closes the worker's terminal and keeps the workspace.
   clear: ({ terminal, force }) => leaving.clear(known(terminal), force === true),

@@ -6,11 +6,15 @@ import path from 'node:path';
 export class Hires {
   constructor(dir) { this.file = path.join(dir, 'hires.json'); this.pending = new Map(); this.staff = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {}; }
   // Every value is checked against what Orca itself lists; nothing from the page is trusted.
-  async start(b, { projects, types }, run, changed) {
+  check(b, { projects, types }) {
     const p = projects.find((x) => x.id === b.project), space = p?.spaces.find((x) => x.id === b.space), name = String(b.name ?? '').trim(), task = String(b.task ?? '').trim();
     if (!p) throw new Error('Orca does not know that project'); if (b.space && !space) throw new Error('That workspace is gone. Choose another one.');
     if (!types.some((t) => t.id === b.type)) throw new Error('That kind of agent is not installed');
     if (!space && !/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,59}$/u.test(name)) throw new Error('Use letters, numbers, spaces, dots or dashes for the name'); if (task.length > 8000) throw new Error('That task is too long to start with. Shorten it, or send it after they sit down.');
+    return { p, space, name, task };
+  }
+  async start(b, office, run, changed) {
+    const { p, space, name, task } = this.check(b, office);
     await this.launch({ key: b.key, repo: p.repo, space: space?.id ?? null, workspace: space?.name ?? name, type: b.type, ch: b.ch }, space ? ['agent', 'launch', '--worktree', `id:${space.id}`] : ['worktree', 'create', '--repo', `id:${p.id}`, '--name', name, '--no-parent'], task, run, changed); return { started: true };
   }
   async launch({ key, repo, space = null, workspace, type, ch }, how, task, run, changed) {
