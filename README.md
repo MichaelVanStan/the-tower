@@ -59,7 +59,7 @@ The tower picks this by itself. To look at one of several projects this way, cho
 |---|---|
 | Furniture sets, and which words in a name choose them | `public/themes.js` |
 | Shirt logos | `private/logos.json` for yours, `public/logos.js` for everyone's |
-| People, furniture and rooms as pictures | `public/art/atlas.png`, made from `art/raw` by `tools/slice.py` |
+| People, furniture and rooms as pictures | `public/art/atlas.png`, and `atlas.json` for where each one is. They were cut from larger pictures, 24 MB in all, which are not in this repository. `tools/` can make new ones |
 | What counts as urgent, to do or to read | `triage.mjs` |
 | Who waits where | `public/where.js` |
 
@@ -156,12 +156,16 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
 - `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `spoken.js` knows the commands you can say, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
-- `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions. `node tools/film.mjs` films the demo again for the moving pictures above, after a change to how things look (needs Chrome and ffmpeg).
+- `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. The large pictures go in `art/`, which git ignores, and `python tools/slice.py` turns them into sprites (needs numpy, scipy and Pillow). `node tools/film.mjs` films the demo again for the moving pictures above, after a change to how things look (needs Chrome and ffmpeg).
 - `npm test` runs the tests against a stand-in for Orca, so it never touches your agents.
 
 ## Why it works this way
 
 `docs/PRD.md` explains how it decides what comes first, and what is planned.
+
+It started as three pictures of what an office for agents could look like: a floor plan, a tower and a call center. The tower won. `/concepts.html` says what each was good and weak at.
+
+<img src="public/art/concepts/a-floorplan.png" width="32%" alt="An office floor seen from above, with a bay for each project"> <img src="public/art/concepts/b-building.png" width="32%" alt="A tower cut open, with a floor for each project"> <img src="public/art/concepts/c-callcenter.png" width="32%" alt="A control room with a wall of screens">
 
 ## License
 

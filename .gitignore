@@ -3,6 +3,9 @@ private/
 data/
 .env
 
+# The large pictures the art is cut from (24 MB). tools/ makes new ones here
+art/
+
 node_modules/
 voice/.venv/
 voice/*.webm

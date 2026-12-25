@@ -182,8 +182,7 @@ async function answer(req, res) {
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
   }
   if (url.pathname === '/office.config.json') return reply(200, same(req.headers['x-office-token']) ? config() : defaults()); // without the key, only what everyone has
-  const base = url.pathname.startsWith('/concepts/') ? path.join(ROOT, 'art') : path.join(ROOT, 'public');
-  const file = path.normalize(path.join(base, at === '/' ? 'index.html' : at));
+  const base = path.join(ROOT, 'public'), file = path.normalize(path.join(base, at === '/' ? 'index.html' : at));
   if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return reply(404, 'Not found', 'text/plain');
   let body = fs.readFileSync(file);
   if (file.endsWith('index.html')) body = body.toString().replace('__SYSTEM__', process.platform);
