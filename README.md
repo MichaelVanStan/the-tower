@@ -11,10 +11,10 @@ You need [Node](https://nodejs.org) 20 or newer and Orca, open and running. Work
 There is nothing to install first. To look around without Orca or agents, open http://localhost:4317/?demo=1.
 
 - **Sorting** what agents say uses Claude Haiku through your own Claude Code login. Without Claude Code, the tower only looks for a question at the end.
-- **Voice** is optional: `npm run voice` sets it up on this computer. It needs Python 3.10 or newer and downloads about 2 GB, or 3.5 GB with an NVIDIA card. Without a card, `VOICE_MODEL=small npm run voice` is faster but makes more mistakes; start the tower with the same `VOICE_MODEL`.
+- **Voice** is optional: `npm run voice` sets it up on this computer. It needs Python 3.10 to 3.14 and downloads about 2 GB, or 3.5 GB with an NVIDIA card. Without a card, `VOICE_MODEL=small npm run voice` is faster but makes more mistakes; start the tower with the same `VOICE_MODEL`.
 - **If Orca is not found**, set `ORCA_BIN` to where its command is. `PORT` changes the port, `CLAUDE_BIN` the Claude command.
 
-**Safety.** The tower can type into your agents, so it only answers this computer. Do not put it on a network or behind a tunnel. To sort a finished thread, its title, the last thing you asked and the agent's last message go to Claude. The tower sends nothing else anywhere.
+**Safety.** The tower can type into your agents, so it only answers this computer. Do not put it on a network or behind a tunnel, and do not run it on a computer where other people have accounts: anyone signed in there could open it. To sort a finished thread, its title, the last thing you asked and the agent's last message go to Claude. The tower sends nothing else anywhere.
 
 ## Your private area
 
