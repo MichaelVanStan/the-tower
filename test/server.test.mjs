@@ -1,0 +1,43 @@
+// Starts the real server against a stand-in for Orca, with a private folder of its own. Nothing here touches your agents.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
+import { spawn } from 'node:child_process';
+
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tower test ')), PORT = 4391, URL_ = `http://localhost:${PORT}`, mine = path.join(DIR, 'settings.json'); let server, token, log = '';
+const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`Timed out. Server said: ${log}`); await new Promise((ok) => setTimeout(ok, 100)); } };
+async function state(good) { // the next state the page would get that fits
+  const stop = new AbortController(), r = await fetch(`${URL_}/api/events?token=${token}`, { signal: stop.signal }); let text = '';
+  try { for await (const part of r.body) { text += Buffer.from(part).toString(); const all = text.split('\n\n'); text = all.pop(); for (const m of all) { const d = JSON.parse(m.slice(6)); if (good(d)) return d; } } } finally { stop.abort(); }
+}
+const post = (name, body, t = token) => fetch(`${URL_}/api/${name}`, { method: 'POST', headers: { 'X-Office-Token': t }, body: JSON.stringify(body) });
+const raw = (p, headers = {}) => new Promise((ok, fail) => http.get({ host: '127.0.0.1', port: PORT, path: p, headers: { host: `localhost:${PORT}`, ...headers } }, (r) => { let b = ''; r.on('data', (d) => { b += d; }).on('end', () => ok({ code: r.statusCode, body: b })); }).on('error', fail));
+
+before(async () => {
+  fs.writeFileSync(mine, JSON.stringify({ quickReplies: ['mine'], rooms: { alpha: { label: 'Alpha House', color: '#123456', logo: 'mylogo' } } }));
+  fs.writeFileSync(path.join(DIR, 'logos.json'), JSON.stringify({ mylogo: Array(9).fill('w'.repeat(9)) }));
+  const fake = new URL('./fake-orca.mjs', import.meta.url).href, env = { ...process.env, PORT, OFFICE_DATA: DIR, ORCA_BIN: process.execPath, NODE_OPTIONS: `--import=${fake}`, CLAUDE_BIN: 'no-such-command' };
+  server = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'server.mjs')], { env }); for (const s of [server.stdout, server.stderr]) s.on('data', (d) => { log += d; });
+  token = (await until(async () => (await (await fetch(URL_)).text()).match(/office-token" content="(\w{48})"/)))[1];
+});
+after(() => { server.kill(); setTimeout(() => fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 5 }), 200); });
+
+test('shows the agents, your settings and a floor for a new project', async () => {
+  const d = await state((x) => x.agents.length === 2 && x.config.rooms['podcast-tools']); assert.equal(d.error, null);
+  assert.equal(d.config.rooms.alpha.label, 'Alpha House'); assert.deepEqual(d.config.quickReplies, ['mine']); assert.equal(d.config.foldQuietFloors, true); assert.ok(d.config.logos.mylogo);
+  assert.deepEqual([d.config.rooms['podcast-tools'].label, d.config.rooms['podcast-tools'].theme], ['Podcast Tools', 'studio']); assert.ok(fs.existsSync(path.join(DIR, 'rooms.json')));
+});
+test('keeps a floor changed in the page, your own logo included', async () => {
+  assert.equal((await post('room', { repo: 'podcast-tools', look: { label: 'Radio', logo: 'mylogo' } })).status, 200); assert.equal((await post('room', { repo: 'podcast-tools', look: { logo: 'nope' } })).status, 500);
+  assert.ok(await state((x) => x.config.rooms['podcast-tools'].label === 'Radio'));
+});
+test('a mistake in your settings keeps the last good ones and says so', async () => {
+  const was = fs.readFileSync(mine); fs.writeFileSync(mine, '{ "rooms": '); const d = await state((x) => x.problem); assert.match(d.problem, /settings\.json/); assert.equal(d.config.rooms.alpha.label, 'Alpha House');
+  fs.writeFileSync(mine, was); assert.ok(await state((x) => !x.problem));
+});
+test('refuses other hosts, other sites and calls without the token', async () => {
+  assert.equal((await raw('/', { host: 'evil.example' })).code, 403); assert.equal((await raw('/', { origin: 'http://evil.example' })).code, 403); assert.equal((await post('screen', { terminal: 'term_1' }, 'wrong')).status, 401);
+});
+test('never serves private files', async () => {
+  for (const p of ['/private/settings.json', '/../private/settings.json', '/%2e%2e/private/settings.json', '/..%5cprivate%5csettings.json', '/concepts/../../private/settings.json', '/server.mjs']) assert.equal((await raw(p)).code, 404, p);
+});

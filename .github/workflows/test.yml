@@ -1,0 +1,26 @@
+name: Test
+# Windows and Linux on every push. The Mac, and voice, run when started by hand, because they use more of the free minutes.
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { os: "${{ fromJSON(github.event_name == 'push' && '[\"ubuntu-latest\",\"windows-latest\"]' || '[\"ubuntu-latest\",\"windows-latest\",\"macos-latest\"]') }}" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      - name: Voice on a Mac
+        if: runner.os == 'macOS'
+        env: { VOICE_MODEL: tiny }
+        run: |
+          npm run voice
+          say -o "$RUNNER_TEMP/said.aiff" "Go with the first option, but check the pricing page before you push it."
+          node test/voice.mjs "$RUNNER_TEMP/said.aiff"

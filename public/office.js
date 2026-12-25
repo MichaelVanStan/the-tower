@@ -1,0 +1,64 @@
+// Shared drawing: sprites, shirt colours, speech bubbles and the pointer. World units are art pixels.
+import { emblem } from './logos.js';
+import { THEMES, design, hash } from './themes.js';
+export { hash };
+// Movement follows the computer's own setting, unless `animations` in the settings says always or never.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+export const still = { mode: 'system', get matches() { return this.mode === 'never' || (this.mode !== 'always' && calm.matches); } };
+const ICON = {
+  term: ['.......', '#......', '.#.....', '..#....', '.#.....', '#..###.', '.......'], edit: ['.....#.', '....###', '...###.', '..###..', '.###...', '.##....', '#......'],
+  look: ['..###..', '.#...#.', '.#...#.', '.#...#.', '..###..', '....##.', '.....##'], web: ['..###..', '.#.#.#.', '#######', '#..#..#', '#######', '.#.#.#.', '..###..'],
+  team: ['.##.##.', '.##.##.', '.......', '###.###', '###.###', '###.###', '.......'], think: ['.......', '.......', '.......', '#..#..#', '.......', '.......', '.......'],
+  bang: ['..##...', '..##...', '..##...', '..##...', '.......', '..##...', '..##...'], ask: ['.####..', '##..##.', '....##.', '...##..', '.......', '...##..', '...##..'],
+  done: ['.......', '......#', '.....##', '#...##.', '##.##..', '.###...', '..#....'], wait: ['#######', '.#...#.', '..#.#..', '...#...', '..#.#..', '.#####.', '#######'],
+};
+export const toolIcon = (t) => !t ? 'think' : /bash|shell|terminal/i.test(t) ? 'term' : /edit|write/i.test(t) ? 'edit' : /read|grep|glob/i.test(t) ? 'look' : /web|chrome|fetch|browser/i.test(t) ? 'web' : /agent|task|workflow/i.test(t) ? 'team' : 'think';
+
+export class Office {
+  constructor(canvas, { onPick, onHover, onDrop, pinned }) {
+    this.c = canvas; this.ctx = canvas.getContext('2d'); this.w = document.createElement('canvas'); this.g = this.w.getContext('2d');
+    this.pin = pinned; this.actors = new Map(); this.tints = new Map(); this.views = []; this.config = { rooms: {} }; let press = null;
+    const xy = (e) => { if (e.currentTarget === pinned && !press?.on) { const r = pinned.getBoundingClientRect(); return [this.pinAt[0] + (e.clientX - r.left) / this.s, this.pinAt[1] + (e.clientY - r.top) / this.s]; } const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / this.s, (e.clientY - r.top) / this.s]; }, cursor = (c) => { for (const o of [canvas, pinned]) if (o) o.style.cursor = c; }, hover = (e) => { const id = this.hit(...xy(e)); cursor(!id ? '' : id.startsWith('temp:') ? 'grab' : 'pointer'); this.hover = id; onHover(id, e); };
+    this.dragging = () => !!press?.on; for (const o of [canvas, pinned]) if (o) {
+    o.onpointerdown = (e) => { if (e.button) return; const [x, y] = xy(e), id = this.hit(x, y); press = { id, x, y, on: false, can: this.canDrag(id, x, y) }; if (press.can) o.setPointerCapture(e.pointerId); };
+    o.onpointermove = (e) => { let [x, y] = xy(e); if (!press?.can) return hover(e); if (!press.on && Math.hypot(x - press.x, y - press.y) < 4) return; if (!press.on) { press.on = true; this.hover = null; onHover(null); cursor('grabbing'); [x, y] = xy(e); } this.drag(press.id, x, y, e.clientY); };
+    o.onpointerup = (e) => { const p = press; press = null; if (!p) return; if (!p.on) return onPick(this.hit(...xy(e))); const spot = this.drop(p.id); cursor(''); if (spot) onDrop(p.id, spot); };
+    o.onpointercancel = () => this.cancelDrag(); o.onpointerleave = () => { if (press?.on) return; press = null; this.hover = null; onHover(null); }; }
+    this.cancelDrag = () => { if (!press?.on) return false; this.drop(press.id, true); press = null; cursor(''); return true; };
+    new ResizeObserver(() => this.layout()).observe(canvas.parentElement);
+  }
+  async load() {
+    this.map = await (await fetch('art/atlas.json')).json();
+    this.img = new Image(); this.img.src = 'art/atlas.png'; this.sky = new Image(); this.sky.src = 'art/skyline.png'; await Promise.all([this.img.decode(), this.sky.decode()]); await document.fonts.load('16px VT323');
+    // Where the chest is on each person, for the emblem on their shirt.
+    const cv = document.createElement('canvas'); cv.width = this.img.width; cv.height = this.img.height; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(this.img, 0, 0);
+    this.chest = Array.from({ length: 12 }, (_, i) => { const [x, y, w, h] = this.map[`p${i}.front`], d = g.getImageData(x, y, w, h).data; let top = h, l = w, r = 0; for (let j = 0; j < h; j++) { const on = []; for (let k = 0; k < w; k++) { const o = (j * w + k) * 4; if (d[o + 3] && d[o] > 60 && d[o + 2] > 45 && d[o + 1] < Math.min(d[o], d[o + 2]) * .3) on.push(k); } if (on.length > 3) { top = Math.min(top, j); l = Math.min(l, on[0]); r = Math.max(r, on.at(-1)); } } return { x: Math.round((l + r) / 2), y: top }; });
+    let last = performance.now();
+    const tick = (now) => { requestAnimationFrame(tick); if (now - last < 40) return; const dt = Math.min(.1, (now - last) / 1000); last = now; this.move(dt); this.draw(now / 1000); };
+    requestAnimationFrame(tick);
+  }
+  tint(hex) { // recolour the key-magenta shirts
+    if (this.tints.has(hex)) return this.tints.get(hex);
+    const c = document.createElement('canvas'); c.width = this.img.width; c.height = this.img.height; const g = c.getContext('2d'); g.drawImage(this.img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), p = d.data, rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    for (let i = 0; i < p.length; i += 4) if (p[i] > 60 && p[i + 2] > 45 && p[i + 1] < Math.min(p[i], p[i + 2]) * .3 && p[i] > p[i + 2] * .84) { const k = Math.max(p[i], p[i + 2]) / 235; for (let j = 0; j < 3; j++) p[i + j] = Math.min(255, rgb[j] * k); }
+    g.putImageData(d, 0, 0); this.tints.set(hex, c); return c;
+  }
+  looks = new Map();
+  roomOf(repo) { const set = Object.hasOwn(this.config.rooms, repo) ? this.config.rooms[repo] : {}; if (!this.looks.has(repo)) this.looks.set(repo, design(repo ?? '')); const r = { ...this.looks.get(repo), ...(set.floor ? { theme: null } : {}), ...set }, t = THEMES[r.theme]; return t ? { ...r, floor: t.floor, wall: t.wall } : r; }
+  logo(repo) { const r = this.roomOf(repo), k = `${r.color}|${r.logo ?? r.label}`; this.logos ??= new Map(); if (!this.logos.has(k)) this.logos.set(k, emblem(r, this.shade(r.color, .42), this.config?.logos)); return this.logos.get(k); }
+  // The same emblem as a picture for the side panel, on the project's colour.
+  logoURL(repo) { const r = this.roomOf(repo), k = `url|${r.color}|${r.logo ?? r.label}`; this.logos ??= new Map(); if (!this.logos.has(k)) { const c = document.createElement('canvas'); c.width = c.height = 11; const g = c.getContext('2d'); g.fillStyle = r.color; g.fillRect(0, 0, 11, 11); g.drawImage(this.logo(repo), 0, 0); this.logos.set(k, c.toDataURL()); } return this.logos.get(k); }
+  update(views, config) { this.views = views; this.config = config; still.mode = config.animations ?? 'system'; this.layout(); }
+
+  spr(name, x, y, { img = this.img, flip } = {}) { // x centre, y bottom
+    const [sx, sy, w, h] = this.map[name], g = this.g, X = Math.round(x - w / 2), Y = Math.round(y - h);
+    if (flip) { g.save(); g.translate(X + w, Y); g.scale(-1, 1); g.drawImage(img, sx, sy, w, h, 0, 0, w, h); g.restore(); } else g.drawImage(img, sx, sy, w, h, X, Y, w, h);
+  }
+  rect(c, x, y, w, h) { this.g.fillStyle = c; this.g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+  shade(hex, k) { const v = [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k)))); return `rgb(${v})`; }
+  bubble(icon, x, y, bg = '#f5efe2', ink = '#2a2530') {
+    x = Math.round(x); y = Math.round(y); this.rect('#17141d', x, y + 1, 15, 11); this.rect('#17141d', x + 1, y, 13, 13); this.rect(bg, x + 1, y + 1, 13, 11); this.rect('#17141d', x + 3, y + 13, 4, 1); this.rect(bg, x + 3, y + 12, 3, 1);
+    this.g.fillStyle = ink; ICON[icon].forEach((r, j) => [...r].forEach((c, i) => c === '#' && this.g.fillRect(x + 4 + i, y + 3 + j, 1, 1)));
+  }
+}

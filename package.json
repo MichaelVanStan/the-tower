@@ -1,0 +1,16 @@
+{
+  "name": "the-tower",
+  "version": "0.1.0",
+  "description": "A pixel-art office tower for the coding agents you run in Orca",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "voice": "node voice/setup.mjs",
+    "guard": "git config core.hooksPath .githooks",
+    "art:slice": "python tools/slice.py"
+  }
+}

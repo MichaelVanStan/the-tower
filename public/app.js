@@ -1,0 +1,387 @@
+import { Tower } from './tower.js';
+import { still } from './office.js';
+import { demo, demoOffice, demoConfig } from './demo.js';
+import { THEMES, COLORS, design } from './themes.js';
+import { LOGOS } from './logos.js';
+const $ = (s, r = document) => r.querySelector(s), token = $('meta[name=office-token]').content, PASTE = $('meta[name=office-system]').content === 'win32' ? '\x1bv' : '\x16', /* how agents take a picture from the clipboard: Alt+V on Windows, Ctrl+V elsewhere */ isDemo = new URLSearchParams(location.search).has('demo');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const span = (ms) => { const m = Math.max(0, ms / 6e4); return m < 1 ? 'a moment' : m < 60 ? `${m | 0} min` : m < 2880 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} days`; };
+const DAY = 864e5, LABEL = { blocked: 'Stopped until you give it input', decide: 'Needs your answer', act: 'Something for you to do', report: 'For you to read', sorting: 'Just finished, sorting', settled: 'Nothing needed', asleep: 'Nothing needed', later: 'Set aside', back: 'Back, as you asked', working: 'Working', watching: 'Finished, with a background job still running', free: 'Free for new work', starting: 'Setting up' };
+const TAG = { blocked: ['Needs input', 'red'], decide: ['Needs an answer', 'amber'], act: ['To do', 'amber'], back: ['Back', 'amber'], report: ['To read', 'blue'], later: ['Later', ''] }, live = (v) => v.state === 'working' && !v.monitoring;
+let raw = [], all = [], views = [], config = { rooms: {}, quickReplies: [] }, sel = null, tab = 'talk', seenTimer = null, sig = '', showPacked = false, office = { projects: [], types: [] }, hires = [], left = [], managing = null;
+const used = new Set(); // new hires who have had something to do
+const gone = new Set(); // let go on this page, but still in Orca's list for a moment
+const mine = new Map(); // people hired on this page that the server has not listed yet
+const drafts = new Map(), open = new Set(), line = () => views.filter((v) => v.place === 'queue').sort((a, b) => a.queue - b.queue), find = (id) => all.find((v) => v.id === id);
+let call = async (name, body) => { const r = await fetch(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Office-Token': token }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw Object.assign(new Error(j.error), { code: j.code }); return j; };
+
+// ---- what each thread needs, and in what order ----
+function classify(a) {
+  const n = a.note, now = Date.now(), back = n?.laterUntil && n.laterUntil <= now, since = back ? n.laterUntil : a.since, age = now - since; let kind, place = 'desk';
+  if (a.hired && (a.message || a.title || live(a))) used.add(a.id); if (live(a)) kind = 'working'; else if (a.monitoring && !a.message) kind = 'watching';
+  else if (a.state === 'done' && !a.message && !a.title) { kind = 'free'; place = a.hired && now - a.hired.at < 12 * 36e5 && a.since - a.hired.at < 18e4 && !used.has(a.id) ? 'desk' : 'lounge'; } // a new hire waits at their own desk; once cleared, it's the staff room
+  else if (!n?.need) kind = a.message ? 'sorting' : 'settled';
+  else if (n.doneAt || n.repliedAt) kind = 'settled'; else if (n.laterUntil > now) kind = 'later';
+  else if (back && !['decide', 'act'].includes(n.need)) { kind = 'back'; place = 'queue'; }
+  else if (n.need === 'decide' || n.need === 'act') { kind = a.state === 'done' || a.monitoring ? n.need : 'blocked'; place = 'queue'; }
+  else kind = n.need === 'review' && !n.seenAt ? 'report' : 'settled';
+  if (kind === 'settled' && a.monitoring) kind = 'watching'; // nothing for you, but its background job is still going
+  if (kind === 'settled' && age > (config.sleepAfterHours ?? 12) * 36e5) kind = 'asleep';
+  const room = config.rooms[a.repo] ?? {}, busy = kind === 'working', isOpen = place === 'queue' || kind === 'report' || kind === 'later';
+  const packed = !busy && !room.keep && age > DAY * (isOpen ? config.packAwayOpenAfterDays ?? 7 : config.packAwayAfterDays ?? 3);
+  // The board: Important means the agent cannot go on without you, it is time-sensitive, or you asked for it now. Upcoming can wait.
+  const board = place === 'queue' ? n.urgent || back || kind === 'blocked' || kind === 'decide' ? 'now' : 'next' : kind === 'later' ? 'next' : kind === 'report' ? 'read' : null;
+  return { ...a, board, urgent: board === 'now' && !!n.urgent, since, kind, place, age, isOpen, back, packed, star: !!room.star, seen: !!n?.seenAt, fresh: kind === 'settled' && age < 36e5, lit: busy || isOpen || kind === 'sorting' };
+}
+const rank = (v) => [v.board === 'now' ? 0 : 1, v.note?.urgent ? 0 : 1, v.age > DAY ? 1 : 0, { blocked: 0, decide: 1, act: 2, back: 2 }[v.kind], v.star ? 0 : 1, v.since];
+const byRank = (a, b) => { const x = rank(a), y = rank(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+const recap = (v) => v.about || v.title || (v.kind === 'free' ? 'Cleared and ready for new work' : v.workspace);
+const readState = (v) => v.kind === 'working' || v.kind === 'free' || !v.note ? '' : v.note?.seenBefore ? 'Opened earlier' : v.seen ? `Opened ${span(Date.now() - v.note.seenAt)} ago` : 'Not opened yet';
+const joining = (h) => ({ id: h.key, repo: h.repo, workspace: h.workspace, title: h.workspace, type: h.type, kind: 'starting', place: 'desk', state: 'working', hired: { ch: h.ch, at: h.at }, since: h.at, age: Date.now() - h.at, lit: true, helpers: 0, note: null, pr: null });
+function onState(agents, cfg, more) {
+  if (cfg) { if (before) before = cfg; config = trying ? look(cfg, trying) : cfg; } if (more) { office = more.office ?? office; hires = more.hires ?? hires; left = more.left ?? left; } if (agents) { for (const id of gone) if (!agents.some((a) => a.id === id)) gone.delete(id); raw = agents.filter((a) => !gone.has(a.id)); }
+  for (const a of raw) if (a.hired) { mine.delete(a.hired.key); if (tower.actors.has(a.hired.key)) tower.adopt(a.hired.key, a.id); }
+  all = [...raw.map(classify), ...new Map([...mine.values(), ...hires].filter((h) => !raw.some((a) => a.hired?.key === h.key)).map((h) => [h.key, joining(h)])).values()]; views = all.filter((v) => showPacked || !v.packed);
+  for (const v of all) v.tag = v.title ?? v.workspace; // the thread's own name, which changes with the work; a workspace keeps the name you gave it
+  views.filter((v) => v.place === 'queue').sort(byRank).forEach((v, i) => { v.queue = i; }); views.filter((v) => v.place === 'lounge').forEach((v, i) => { v.free = i; });
+  views.filter((v) => v.board).sort((a, b) => (a.queue ?? 1e6) - (b.queue ?? 1e6) || (a.note.laterUntil ?? 0) - (b.note.laterUntil ?? 0) || b.since - a.since).forEach((v, i) => { v.order = i; });
+  const n = line().length; document.title = n ? `(${n}) ${config.title}` : config.title ?? 'The Tower';
+  tower.update(views, config); if (sel && !find(sel)) select(null); home(); refresh();
+}
+setInterval(() => raw.length && onState(), 30000);
+const redraw = () => { raw = raw.filter((a) => !gone.has(a.id)); onState(); };
+
+const tower = new Tower($('#office'), { pinned: $('#pent'),
+  onPick: (id) => id?.startsWith('row:') ? tower.toggle(id.slice(4)) : id?.startsWith('set:') ? openRoom(id.slice(4)) : id === 'boss' ? next() : id === 'board' ? $('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' }) : id?.startsWith('temp:') ? openHire({ temp: id }) : id?.startsWith('add:') ? openHire({ repo: id.slice(4) }) : id && select(id),
+  onDrop: (id, spot) => spot.out ? parachute(id) : spot.door ? leave([id]) : openHire({ temp: id, repo: spot.repo, spot }),
+  onHover: (id, e) => { const t = $('#tip'), v = find(id); t.hidden = !id; if (t.hidden) return;
+    t.innerHTML = id.startsWith('row:') ? folded(id.slice(4)) : id.startsWith('set:') ? `Change how ${esc(tower.roomOf(id.slice(4)).label)} looks` : v ? `<b>${esc(place(v))}${isNew(v) ? ' (new)' : ''}</b>${esc(recap(v))}<br>${esc(LABEL[v.kind])}${v.board && v.note?.headline && v.kind !== 'blocked' ? `: ${esc(v.note.headline)}` : v.kind === 'working' && v.tool ? `, using ${esc(tool(v))}` : ''}${readState(v) ? `. ${readState(v)}` : ''}` : id.startsWith('temp:') ? `<b>Ready to hire</b>${office.types.find((x) => x.id === tower.bench.find((b) => b.id === id)?.type)?.name ?? 'Agent'}. Drag them to a floor, or click to choose a project.` : id.startsWith('add:') ? `Add a worker to ${esc(id === 'add:' ? 'any project' : id === 'add:~kitchen' ? 'the kitchen' : tower.roomOf(id.slice(4)).label)}` : id === 'boss' ? 'Your desk. Click to open the next thread in line' : 'Priority board. Each note is a thread, in its project\'s color. Click a note to open it';
+    const r = $('#floor').getBoundingClientRect(); t.style.left = `${Math.min(e.clientX - r.left + 14, r.width - t.offsetWidth - 8)}px`; t.style.top = `${Math.min(e.clientY - r.top + 14, r.height - t.offsetHeight - 8)}px`; },
+});
+// What the pointer says about a folded floor, or one you opened yourself.
+function folded(repo) { const u = repo === '~kitchen' ? { label: 'Kitchen', ...tower.kitchen } : { ...tower.suites.find((x) => x.repo === repo), part: views.filter((v) => v.repo === repo && v.place !== 'lounge') }, n = u.part?.length ?? 0, z = u.part?.filter((v) => v.kind === 'asleep').length ?? 0; return `<b>${esc(u.label)}</b>${n ? `${n} ${n === 1 ? 'thread' : 'threads'}, ${z === n ? (n === 1 ? 'asleep' : 'all asleep') : z ? `${z} asleep` : 'nothing going on'}` : 'Nobody here'}. Click to ${u.strip ? 'open' : 'fold'} the floor.`; }
+const tool = (v) => (v.tool ?? '').replace(/^mcp__/, '');
+const place = (v) => `${tower.roomOf(v.repo).label} / ${v.workspace}`;
+function packedToggle() { showPacked = !showPacked; onState(); }
+function next(skip) { const q = line().filter((v) => v.id !== skip); if (!q.length) return select(null); const i = q.findIndex((v) => v.id === sel); select(q[(i + 1) % q.length].id); }
+function face(cv, v) { const a = tower.actors.get(v.id); if (!tower.map) return; const [x, y, w, h] = tower.map[`p${a?.ch ?? 11}.front`], g = cv.getContext('2d'); cv.width = 28; cv.height = 33; g.imageSmoothingEnabled = false; g.drawImage(tower.tint(tower.roomOf(v.repo).color), x, y, w, Math.min(h, 33), (28 - w) / 2 | 0, 0, w, Math.min(h, 33)); }
+
+// ---- the panel: every thread looks the same (project, what it is about, what it wants), grouped by how soon it needs you ----
+const tag = (v) => TAG[v.kind] ? `<span class="tag ${v.urgent ? 'red' : TAG[v.kind][1]}">${v.urgent ? 'Urgent' : TAG[v.kind][0]}</span>` : '';
+const isNew = (v) => v.board && !v.seen, logo = (repo) => `<img class="logo" alt="" src="${tower.logoURL(repo)}">`, head = (v) => { const l = tower.roomOf(v.repo).label; return `<span class="p">${logo(v.repo)}<b>${esc(l)}</b><span class="w">${(v.workspace ?? '').toLowerCase() === l.toLowerCase() ? '' : esc(v.workspace)}</span>${isNew(v) ? '<span class="new">New</span>' : ''}${tag(v)}</span>`; };
+// What can be done with someone. Orca keeps chats to itself, so those can only be closed there.
+const isChat = (v) => !v.terminal || v.terminal.startsWith('orca_session_id:'), canClear = (v) => !isChat(v) && ['claude', 'codex'].includes(v.type) && !live(v) && v.kind !== 'blocked' && !!(v.message || v.title), canLeave = (v) => !isChat(v) && v.kind !== 'starting';
+const acts = (v) => `<span class="acts">${v.board && v.terminal ? `<button data-do="done" data-for="${esc(v.id)}" title="Tick this off. The thread stays as it is">Done</button>` : ''}${canClear(v) ? `<button data-do="clear" data-for="${esc(v.id)}" title="End this conversation and free them for new work">Clear</button>` : ''}${canLeave(v) ? `<button data-do="leave" data-for="${esc(v.id)}" title="Close this worker. The workspace and its files stay">Let go</button>` : ''}</span>`;
+const cap = (t) => t[0].toUpperCase() + t.slice(1), when = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+function status(v) { const seen = readState(v), ago = `${span(v.age)} ago`;
+  if (v.kind === 'starting') return 'Setting up'; if (v.kind === 'working') return v.tool ? `Using ${tool(v)}` : 'Thinking'; if (v.kind === 'free') return ''; if (v.kind === 'later') return `Comes back ${when(v.note.laterUntil)}`;
+  return `${v.back ? 'You asked for this now' : `${v.kind === 'blocked' ? 'Stopped' : 'Finished'} ${ago}`}${v.board && seen ? `. ${seen}` : ''}${v.monitoring ? '. Background job still running' : ''}`; }
+function row(v, first) { const ask = !v.board ? '' : v.kind === 'blocked' ? 'Paused mid-task. Open it to answer.' : v.note?.headline ?? ''; return `<div class="item"><button ${v.id === sel ? 'aria-current="true"' : ''} class="row ${v.board ? 'wants' : ''} ${isNew(v) ? 'unread' : ''}" data-id="${esc(v.id)}"><canvas></canvas><span class="body">${head(v)}<span class="t">${esc(recap(v))}</span>${ask ? `<span class="ask">${esc(ask)}</span>` : ''}<span class="m">${esc(status(v))}${v.id !== sel && drafts.get(v.id)?.trim() ? '. <b>Unsent reply</b>' : ''}${first ? '<kbd>N</kbd>' : ''}</span></span></button>${acts(v)}</div>`; }
+function home() {
+  const q = line(), on = (b) => views.filter((v) => v.board === b).sort((a, b) => a.order - b.order), k = (...x) => views.filter((v) => x.includes(v.kind)).sort((a, b) => b.since - a.since), packed = all.filter((v) => v.packed), read = on('read'), busy = k('starting', 'working'), jobs = k('watching'), sorting = k('sorting'), free = k('free'), quiet = k('settled', 'asleep');
+  const group = (name, note, items, extra = '') => items.length ? `<div class="group"><h2>${name} (${items.length})</h2>${extra || `<span>${note}</span>`}</div>${items.map((v) => row(v, v === q[0])).join('')}` : '';
+  const fold = (id, name, items, before = '') => items.length ? `<details data-fold="${id}" ${open.has(id) ? 'open' : ''}><summary>${name} (${items.length})</summary>${before}${items.map((v) => row(v)).join('')}</details>` : '';
+  const html = managing ? manageView() : `<div class="head"><h1>${q.length ? `${q.length} ${q.length === 1 ? 'thread needs' : 'threads need'} you` : sorting.length ? `Sorting ${sorting.length} finished ${sorting.length === 1 ? 'thread' : 'threads'}…` : 'Nothing needs you'}</h1><div class="sub">${read.length} to read, ${busy.length} working now, ${quiet.length + jobs.length} settled${isDemo ? '. Demo: nothing here is real' : ''}</div><div class="bar"><button id="hirebtn">New worker (W)</button><button id="managebtn">Manage workers (M)</button><button id="floorsbtn" title="Names, colours, furniture and logos">Floors</button></div></div><div class="scroll">
+    ${group('Important', 'can’t go on without you', on('now'))}${group('Upcoming', 'yours to do, but no rush', on('next'))}${group('To read', '', read, '<button class="link" id="readall">Mark all read</button>')}
+    ${group('Just finished', 'being sorted', sorting)}${group('Working now', 'nothing for you to do', busy)}
+    ${fold('jobs', 'Only a background job running', jobs)}${fold('free', 'Free for new work', free)}${fold('quiet', 'Settled, nothing needed', quiet)}
+    ${fold('packed', 'Packed away', packed, `<p class="m">No activity for ${config.packAwayAfterDays ?? 3} days. ${packed.filter((v) => v.isOpen).length} still have something open.</p><div class="bar"><button id="packed">${showPacked ? 'Hide' : 'Show'} their floors</button></div>`)}</div>`;
+  if (html === sig) return; sig = html; const p = $('#panel'), top = $('.scroll', p)?.scrollTop, focus = document.activeElement?.dataset?.id; p.innerHTML = html; if (top) $('.scroll', p).scrollTop = top;
+  p.querySelectorAll('[data-id]').forEach((b) => { const cv = $('canvas', b); if (cv) face(cv, find(b.dataset.id)); b.onclick = () => select(b.dataset.id); if (b.dataset.id === focus) b.focus(); });
+  p.querySelectorAll('details').forEach((d) => { d.ontoggle = () => d.open ? open.add(d.dataset.fold) : open.delete(d.dataset.fold); });
+  p.querySelectorAll('[data-do]').forEach((b) => { b.onclick = () => { const v = find(b.dataset.for); if (v) ({ done: () => tick(v), clear: () => clear([v.id]), leave: () => leave([v.id]) })[b.dataset.do](); }; });
+  if (managing) return manageWire(p); $('#hirebtn').onclick = () => openHire({}); $('#managebtn').onclick = () => manage(true); $('#floorsbtn').onclick = () => openRoom(); if ($('#readall')) $('#readall').onclick = () => read.forEach((v) => call('mark', { terminal: v.terminal, what: 'seen' }).catch((e) => toast(`Failed: ${e.message}`))); if ($('#packed')) $('#packed').onclick = packedToggle;
+}
+
+// ---- one thread: a large window over the tower that snaps back into the agent when you are done ----
+const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer noopener">$1</a>');
+function table(L) { const cells = (l) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => inline(c.trim())), [h, , ...b] = L; return `<div class="wide"><table><tr>${cells(h).map((c) => `<th>${c}</th>`).join('')}</tr>${b.map((l) => `<tr>${cells(l).map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`; }
+function md(src) {
+  return src.split(/(```[\s\S]*?```|(?:^>.*(?:\n|$))+)/m).map((part) => { if (/^>/.test(part)) return `<blockquote>${md(part.replace(/^> ?/gm, ''))}</blockquote>`; if (part.startsWith('```')) return `<pre>${esc(part.replace(/^```\w*\n?|```$/g, ''))}</pre>`;
+    return part.split(/\n{2,}/).filter((b) => b.trim()).map((b) => { const L = b.trim().split('\n'); if (/^\|/.test(L[0])) return /^\|?[\s:|-]+$/.test(L[1] ?? '') ? table(L) : `<pre>${esc(b)}</pre>`; let out = '', tag = null; const close = () => { if (tag) out += `</${tag}>`; tag = null; };
+      for (const l of L) { const li = l.match(/^\s*(?:([-*])|(\d+)\.)\s+(.*)/), h = l.match(/^#+\s+(.*)/); if (li) { const t = li[1] ? 'ul' : 'ol'; if (tag !== t) { close(); out += t === 'ol' ? `<ol start="${li[2]}">` : '<ul>'; tag = t; } out += `<li>${inline(li[3])}</li>`; } else { close(); out += h ? `<h3>${inline(h[1])}</h3>` : `<p>${inline(l)}</p>`; } } close(); return out; }).join(''); }).join('');
+}
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`tower.${k}`); localStorage.setItem(`tower.${k}`, v); } catch { return null; } };
+const desk = $('#desk'), scrim = $('#scrim'), pane = { talk: $('#talk'), term: $('#term') }, afterMode = () => pref('after') ?? config.afterReply ?? 'close';
+let last = null, full = pref('full') === '1', both = false, convo = null, convoKey = '', scrolled = false, termTimer = null, typeOn = false, keys = [], keysBusy = false, needSig = '', chipSig = '';
+const shows = (p) => both || tab === p;
+
+function select(id) {
+  const was = sel, v = find(id); if (v?.kind === 'starting') return toast(`${v.workspace} is still being set up`); if (holding && id !== was) talk(false); if (was) drafts.set(was, $('#msg').value); clearTimeout(seenTimer); typeInto(false); if (id !== was) { shown = want = null; moved = lost = false; } $('#laters').hidden = true;
+  if (!v) { sel = tower.sel = null; if (was) { last = was; shrink(was); } return home(); }
+  sel = tower.sel = id; if (id === was) return desk.focus({ preventScroll: true });
+  tab = v.kind === 'blocked' ? 'term' : pref('tab') ?? 'talk'; convo = null; convoKey = ''; needSig = chipSig = null; scrolled = false; pinned = true; pane.term.textContent = 'Reading the terminal…'; delete pane.term.dataset.on; pane.talk.innerHTML = '';
+  put($('#msg'), drafts.get(id) ?? ''); $('#after').value = afterMode(); scrim.hidden = false; scrim.classList.remove('leaving'); face($('#face'), v); layout(); refresh(); home();
+  if (!was) fly(id, false); desk.focus({ preventScroll: true });
+  if (v.note && !v.seen) seenTimer = setTimeout(() => call('mark', { terminal: v.terminal, what: 'seen' }).catch(() => {}), 1500);
+}
+// The window grows out of the agent and shrinks back into it, so you can see where the thread went.
+function fly(id, out) {
+  const a = tower.actors.get(id), c = $('#office').getBoundingClientRect(), d = desk.getBoundingClientRect(); if (still.matches || !desk.animate) return null;
+  const x = a ? c.left + a.x * tower.s : d.left + d.width / 2, y = a ? Math.min(innerHeight, c.top + (a.y - 30) * tower.s) : d.bottom, small = { transform: `translate(${x - d.left - d.width / 2}px,${y - d.top - d.height / 2}px) scale(.04)`, opacity: .2 }, big = { transform: 'none', opacity: 1 };
+  return desk.animate(out ? [big, small] : [small, big], { duration: out ? 260 : 200, easing: out ? 'ease-in' : 'ease-out' });
+}
+function shrink(id) { const done = () => { if (!sel) { scrim.hidden = true; scrim.classList.remove('leaving'); } }, a = fly(id, true); scrim.classList.add('leaving'); if (a) a.onfinish = a.oncancel = done; else done(); document.activeElement?.blur?.(); }
+function layout() {
+  both = full && innerWidth >= 1300; scrim.classList.toggle('full', full); document.body.classList.toggle('deskfull', full && !!sel); desk.classList.toggle('both', both); $('#full').textContent = full ? 'Smaller (F)' : 'Full screen (F)';
+  pane.talk.hidden = !shows('talk'); $('#termbox').hidden = !shows('term'); $('#tabs').hidden = both; desk.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab)); if (!shows('term')) typeInto(false); fit(); watchTerm();
+}
+const setFull = (on) => { full = on; pref('full', on ? '1' : '0'); layout(); place2(); }, setTab = (t) => { tab = t; pref('tab', t); layout(); place2(); };
+
+function refresh() {
+  const v = find(sel); if (!v) return; const n = v.note, q = line(), i = q.findIndex((x) => x.id === sel), idle = !['working', 'starting', 'free'].includes(v.kind);
+  $('#h').textContent = tower.roomOf(v.repo).label; $('#about').textContent = recap(v);
+  $('#s').textContent = `${v.workspace}${v.title && v.title !== recap(v) && v.title !== v.workspace ? ` / ${v.title}` : ''}. ${idle && v.message ? `${v.kind === 'blocked' ? 'Stopped' : 'Finished'} ${span(Date.now() - (v.back ? raw.find((a) => a.id === v.id).since : v.since))} ago.${v.monitoring ? ' A background job is still running.' : ''}${readState(v) ? ` ${readState(v)}.` : ''}` : v.kind === 'free' ? `${LABEL.free}.` : v.kind === 'working' ? `${v.tool ? `Using ${tool(v)}` : 'Working'}, ${span(v.age)} so far.` : `${LABEL[v.kind]}.`}${v.pr ? ` PR ${v.pr.number} ${v.pr.state}, checks: ${v.pr.checks ?? 'none'}.` : ''}${i >= 0 ? ` ${i + 1} of ${q.length} in line.` : ''}`;
+  $('#done').hidden = !v.isOpen; $('#later').hidden = $('#unread').hidden = !idle || !n?.need; $('#clear').hidden = !canClear(v); $('#leave').hidden = !canLeave(v);
+  const need = n?.need && idle ? `<div class="need k-${v.kind}"><b>${esc(LABEL[v.kind])}</b>${v.kind === 'blocked' ? '' : `<span>${esc(n.headline ?? '')}</span>`}${sorter(v)}</div>` : '';
+  if (need !== needSig) { needSig = need; $('#need').innerHTML = need; $('#need').querySelectorAll('[data-need]').forEach((b) => { b.onclick = () => act('mark', { what: 'sort', need: b.dataset.need }).then((ok) => ok && toast('Moved. Saved as a correction.')); }); }
+  const chips = v.kind === 'blocked' ? ['1', '2', '3', '4', 'up', 'down', 'enter', 'esc'] : [...new Set([...(idle ? n?.replies ?? [] : []), ...(config.quickReplies ?? [])])].slice(0, 6), cs = v.kind + JSON.stringify(chips);
+  if (cs !== chipSig) { chipSig = cs; $('#chips').innerHTML = (v.kind === 'blocked' ? '<span class="m">Press a key in the terminal:</span>' : '') + chips.map((c) => `<button>${esc(c)}</button>`).join(''); $('#chips').querySelectorAll('button').forEach((b, k) => { b.onclick = () => v.kind === 'blocked' ? act('key', { key: chips[k] }).then(screen) : fill(chips[k]); }); }
+  const ck = `${v.state}|${v.monitoring}|${v.tool}|${v.message}`; if (ck !== convoKey) { convoKey = ck; renderTalk(); loadTalk(); }
+}
+const sorter = (v) => v.kind === 'blocked' ? '' : `<span class="sort">Wrong? It is: ${[['decide', 'a decision'], ['act', 'a task for me'], ['review', 'just to read'], ['none', 'nothing']].filter(([k]) => k !== v.note.need).map(([k, t]) => `<button class="link" data-need="${k}">${t}</button>`).join(' ')}</span>`;
+const fill = (t) => { const b = hiring ? $('#task') : $('#msg'); b.value = b.value.trim() ? `${b.value.trimEnd()} ${t}` : t; b.focus(); };
+
+// Conversation: what you asked, what it did (counted, not listed) and what it said.
+async function loadTalk() { const id = sel, v = find(id); if (!v) return; try { const r = await call('talk', { terminal: v.terminal }); if (id !== sel) return; convo = r; } catch (e) { if (id !== sel) return; convo ??= { entries: [], error: e.message }; } renderTalk(); }
+function blocks(v) {
+  const out = []; let used = new Map(), results = new Map(); const add = (m, k) => m.set(k, (m.get(k) ?? 0) + 1);
+  const flush = () => { const m = used.size ? used : results; if (m.size) { const n = [...m.values()].reduce((a, b) => a + b, 0); out.push({ k: 'steps', html: `${n} ${n === 1 ? 'step' : 'steps'}: ${[...m].map(([t, c]) => `${esc(t.replace(/^mcp__/, ''))}${c > 1 ? ` ×${c}` : ''}`).join(', ')}` }); } used = new Map(); results = new Map(); };
+  for (const e of convo?.entries ?? []) { let t = (e.text ?? '').trim();
+    if (e.kind === 'tool') { add(results, e.name ?? 'tool'); continue; }
+    if (e.role === 'assistant') { if (t) { flush(); out.push({ k: 'agent', text: t, short: e.shortened }); } for (const x of e.tools ?? []) add(used, x.name ?? 'tool'); continue; }
+    if (e.role === 'user') { const c = t.match(/<command-name>([^<]+)<\/command-name>(?:[\s\S]*?<command-args>([^<]*)<)?/); if (c) t = `${c[1]} ${c[2] ?? ''}`.trim(); else if (/^\[Image: source/.test(t)) t = '(picture)'; else if (/^<(task-notification|system-reminder|local-command)/.test(t)) continue; if (t) { flush(); out.push({ k: 'you', text: t }); } continue; }
+    if (t) { flush(); out.push({ k: 'steps', html: esc(t.slice(0, 200)) }); } }
+  flush(); const end = out.findLast((b) => b.k === 'agent');
+  if (!live(v) && v.message) { if (end && (end.short || end.text.slice(0, 60) === v.message.trim().slice(0, 60))) end.text = v.message; else if (!convo || !end) { if (v.prompt && !out.some((b) => b.k === 'you')) out.push({ k: 'you', text: v.prompt }); out.push({ k: 'agent', text: v.message }); } }
+  return out;
+}
+function renderTalk() {
+  const v = find(sel); if (!v) return; const el = pane.talk, B = blocks(v), end = B.findLastIndex((b) => b.k === 'agent'), stick = el.scrollTop + el.clientHeight > el.scrollHeight - 40;
+  const html = `<div class="talk">${convo?.limited ? '<p class="steps">Earlier messages are in Orca.</p>' : ''}${B.map((b, i) => b.k === 'steps' ? `<p class="steps">${b.html}</p>` : b.k === 'you' ? `<div class="you"><b>You</b>${b.text.length > 900 ? `<details><summary>${esc(b.text.slice(0, 160))}…</summary>${esc(b.text)}</details>` : esc(b.text)}</div>` : `<div class="md ${i === end ? 'end' : ''}">${md(b.text)}</div>`).join('')}${live(v) ? `<p class="steps now">Working now${v.tool ? `, using ${esc(tool(v))}` : ''}…</p>` : v.monitoring ? '<p class="steps">It has stopped here. Only a background job is still running.</p>' : ''}${!B.length && !live(v) ? `<p class="steps">${v.kind === 'free' ? 'This session is clear. Send a message to give it work.' : convo ? 'No messages yet.' : 'Loading the conversation…'}</p>` : ''}${convo?.error ? `<p class="steps">Could not load earlier messages: ${esc(convo.error)}</p>` : ''}</div>`;
+  if (el._html === html && el.firstChild) return; el._html = html; const top = el.scrollTop; el.innerHTML = html; if (scrolled) el.scrollTop = stick ? el.scrollHeight : top; else place2();
+}
+// Start at the top of the latest answer, not at the bottom of it, until you scroll yourself.
+function place2() { const el = pane.talk, v = find(sel), end = $('.end', el); if (el.hidden || scrolled || !v) return; if (live(v) || !end) el.scrollTop = el.scrollHeight; else { const y = end.previousElementSibling?.classList.contains('steps') ? end.previousElementSibling : end; el.scrollTop += y.getBoundingClientRect().top - el.getBoundingClientRect().top - 14; } }
+for (const ev of ['wheel', 'pointerdown', 'keydown']) pane.talk.addEventListener(ev, () => { scrolled = true; }, { passive: true });
+
+// Terminal: the real screen, with the type sized so the whole width fits.
+const glyph = (() => { const g = document.createElement('canvas').getContext('2d'); g.font = '100px "Cascadia Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace'; return g.measureText('M'.repeat(50)).width / 5000; })();
+let cols = 100, rows = 40, pinned = true; // pinned: stay on the last line until you scroll up
+pane.term.addEventListener('scroll', () => { const b = pane.term; if (b.clientHeight) pinned = b.scrollTop + b.clientHeight > b.scrollHeight - 40; });
+function fit() { const b = pane.term; if ($('#termbox').hidden || !b.clientWidth) return; const w = (b.clientWidth - 26) / cols / glyph, h = (b.clientHeight - 22) / rows / 1.28; b.style.fontSize = `${Math.floor(Math.max(11, Math.min(17, w, Math.max(13, h))) * 4) / 4}px`; if (pinned) b.scrollTop = b.scrollHeight; }
+const paint = (l) => { const c = /^\s*[─━═╌]{6,}/.test(l) ? 'r' : /^\s*⎿/.test(l) ? 'd' : /^\s*[❯>]\s?\S/.test(l) ? 'u' : /^\s*[●⏺]\s/.test(l) ? 'a' : /^\s*\d+\s+\+/.test(l) ? 'p' : /^\s*\d+\s+-\s/.test(l) ? 'x' : ''; return c ? `<span class="${c}">${esc(l)}</span>` : esc(l); };
+async function screen() {
+  const id = sel, v = find(id), t0 = Date.now(); if (!v) return; let L, draft; try { const r = await call('screen', { terminal: v.terminal }); draft = r.draft; L = r.lines.map((l) => l.trimEnd()); } catch (e) { L = [`Could not read this terminal: ${e.message}`]; }
+  while (L.length && !L.at(-1)) L.pop(); const pic = (l) => l?.includes('\u{10EEEE}'); L = L.flatMap((l, i) => pic(l) ? pic(L[i - 1]) ? [] : ['  (picture, visible in Orca)'] : [l]); // inline images arrive as placeholder characters
+  if (id !== sel) return; shown = { L, draft, claude: v.type === 'claude' }; if (!keys.length && !keysBusy && t0 > typedAt) { want = null; lost = false; if (!draft) moved = false; } drawTerm();
+}
+// What you type takes about a second to come back from the terminal, so it is shown at once (`want`) until a later read confirms it.
+let shown = null, want = null, typedAt = 0, moved = false, lost = false; // moved: the cursor is not at the end; lost: a key like Tab or Up changed the text
+function drawTerm() {
+  const el = pane.term; if (!shown || (getSelection().toString() && el.contains(getSelection().anchorNode))) return; // leave it still while you copy
+  const { L, draft, claude } = shown, text = want ?? draft; let at = L.length - 1; while (at > 0 && !(/^\s*[❯>›!]/.test(L[at]) && /^\s*[─━╌]{6,}/.test(L[at - 1]))) at--; if (at <= 0) at = -1;
+  const unsent = (l) => `<span class="u">${esc(`${l.match(/^\s*[❯>›!]/)?.[0] ?? '❯'} ${text.split('\n').join('\n  ')}`)}</span>`, out = L.map((l, i) => i !== at || !claude ? paint(l) : text ? unsent(l) : want === '' ? esc(l.match(/^\s*\S/)[0]) : `<span class="d">${esc(l)}</span>`); // with nothing typed, that row is only Claude's suggestion
+  if (draft && at < 0) out.push(unsent(''));
+  const html = out.join('\n') || 'The terminal is empty.'; if (el._html === html && el.dataset.on) return; el._html = html; el.innerHTML = html; el.dataset.on = 1; cols = Math.max(80, ...L.map((l) => l.length)); rows = Math.max(20, L.length); fit();
+}
+function watchTerm() { clearTimeout(termTimer); const go = async () => { if (!sel || !shows('term')) return; if (!document.hidden) await screen(); clearTimeout(termTimer); termTimer = setTimeout(go, typeOn ? 150 : 600); }; if (sel && shows('term')) go(); }
+new ResizeObserver(fit).observe($('#termbox'));
+// Typing straight into the terminal. Keys are sent in order; letters typed together travel together.
+const KEYS = { Enter: '\r', Escape: '\x1b', Backspace: '\x7f', Tab: '\t', ArrowUp: '\x1b[A', ArrowDown: '\x1b[B', ArrowRight: '\x1b[C', ArrowLeft: '\x1b[D', Home: '\x1b[H', End: '\x1b[F', Delete: '\x1b[3~', PageUp: '\x1b[5~', PageDown: '\x1b[6~' };
+function typeInto(on) { typeOn = on; $('#termbox').classList.toggle('typing', on); $('#type').textContent = on ? 'Stop typing' : 'Type in terminal'; $('#type').setAttribute('aria-pressed', on); $('#typehint').textContent = on ? 'Your keys go to this terminal. Esc snaps back.' : 'Click the terminal to type in it.'; if (on) pane.term.focus({ preventScroll: true }); }
+function termKey(e) {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyV') { e.preventDefault(); return press(PASTE); } // the agent takes the picture from this computer's clipboard itself
+  if (e.ctrlKey || e.metaKey || e.altKey) return; const s = e.key === 'Tab' && e.shiftKey ? '\x1b[Z' : e.key === 'Enter' && e.shiftKey ? '\x1b\r' : KEYS[e.key] ?? (e.key.length === 1 ? e.key : null); if (!s) return; e.preventDefault(); press(s, KEYS[e.key] ? null : s, e.key);
+}
+// `adds` is the text a key adds to the line, if it adds any. Keys belong to the terminal they were typed in, even if you move on before they are sent.
+function press(s, adds, key) {
+  const t = find(sel)?.terminal, k = keys.at(-1); if (!t) return; if (adds === s && k?.plain && k.t === t) k.s += s; else keys.push({ t, s, plain: adds === s });
+  if (/^(ArrowLeft|ArrowRight|Home|Delete)$/.test(key)) moved = true; else if (adds == null && key !== 'Backspace' && key !== 'Enter') lost = true; if (s === '\r') { want = ''; moved = lost = false; }
+  else if (moved || lost || !shown?.claude) want = null; else if (adds != null) want = (want ?? shown.draft ?? '') + adds; else if (key === 'Backspace') want = [...(want ?? shown.draft ?? '')].slice(0, -1).join(''); else if (s === '\x1b\r') want = `${want ?? shown.draft ?? ''}\n`;
+  if (shown) drawTerm(); if (pinned) pane.term.scrollTop = pane.term.scrollHeight; sendKeys();
+}
+async function sendKeys() { if (keysBusy) return; keysBusy = true; while (keys.length) { const { t, s } = keys.shift(); try { await call('type', { terminal: t, text: s }); } catch (e) { keys = []; want = null; toast(`Failed: ${e.message}`); } typedAt = Date.now(); } keysBusy = false; }
+$('#sendesc').onclick = () => { press('\x1b', null, 'Escape'); pane.term.focus({ preventScroll: true }); }; // Esc itself always closes the window, so the agent's Esc has its own button
+pane.term.addEventListener('click', () => { if (!typeOn && getSelection().isCollapsed) typeInto(true); });
+
+// ---- pictures: paste one, or press Alt+V, and it goes to the agent as a file. The box shows a short name; the path goes in when you send. ----
+const pics = new Map(), PIC = /\[picture ([0-9a-f]{6})\]/g, withPaths = (t) => t.replace(PIC, (m, k) => pics.get(k)?.path ?? m);
+function strip(box) { const el = $(box.id === 'task' ? '#taskpics' : '#pics'), ks = [...box.value.matchAll(PIC)].map((m) => m[1]).filter((k) => pics.has(k)); el.hidden = !ks.length; el.innerHTML = ks.map((k) => `<span><img src="${pics.get(k).url}" alt="Picture ${k}"><button type="button" data-pic="${k}">Remove</button></span>`).join('');
+  el.querySelectorAll('[data-pic]').forEach((b) => { b.onclick = () => { box.value = box.value.replace(`[picture ${b.dataset.pic}]`, '').replace(/ {2,}/g, ' ').trim(); strip(box); box.focus(); }; }); }
+const put = (box, text) => { box.value = text; strip(box); };
+for (const box of [$('#msg'), $('#task')]) box.addEventListener('input', () => strip(box));
+const upload = async (blob) => { if (isDemo) { const name = [...crypto.getRandomValues(new Uint8Array(3))].map((n) => n.toString(16).padStart(2, '0')).join(''); return { name, path: `demo-${name}.png` }; } const r = await fetch('/api/picture', { method: 'POST', headers: { 'X-Office-Token': token }, body: blob }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
+async function addPicture(blob, id = talkingTo()) {
+  try { const p = await upload(blob), t = `[picture ${p.name}]`; pics.set(p.name, { path: p.path, url: URL.createObjectURL(blob) }); if (id !== talkingTo()) { if (id !== 'hire') drafts.set(id, `${drafts.get(id) ?? ''} ${t}`.trim()); return; }
+    const box = hiring ? $('#task') : $('#msg'), { selectionStart: a, selectionEnd: b, value: v } = box; box.setRangeText(`${a && !/\s/.test(v[a - 1]) ? ' ' : ''}${t}${/\s/.test(v[b] ?? '') ? '' : ' '}`, a, b, 'end'); box.focus(); box.dispatchEvent(new Event('input'));
+  } catch (e) { toast(`Picture not added: ${e.message}`); }
+}
+async function clipPicture() { const id = talkingTo(); try { for (const it of await navigator.clipboard.read()) { const t = it.types.find((x) => x.startsWith('image/')); if (t) return addPicture(await it.getType(t), id); } toast('There is no picture on the clipboard'); } catch (e) { toast(e.name === 'NotAllowedError' ? 'The browser blocked the clipboard. Allow it for this page, or press Ctrl+V instead.' : `Could not read the clipboard: ${e.message}`); } }
+addEventListener('paste', (e) => {
+  if (!sel && !hiring) return; const text = e.clipboardData.getData('text/plain'), img = !text && [...e.clipboardData.files].find((f) => f.type.startsWith('image/')); // copied cells and documents bring a picture of themselves along: the text is what you meant
+  if (typeOn) { e.preventDefault(); const t = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ''); if (img) press(PASTE); else if (t.length > 19000) toast('That is too long to paste here. Put it in a file and give its path.'); else if (t) press(`\x1b[200~${t}\x1b[201~`, t); return; }
+  if (img) { e.preventDefault(); addPicture(img); }
+});
+
+async function act(name, body) { try { await call(name, { terminal: find(sel).terminal, ...body }); return true; } catch (e) { if (e.code === 'agent_prompt_blocked' && sel) { tab = 'term'; layout(); } toast(`Failed: ${e.message}`); return false; } }
+let toastTimer; function toast(text, undo, name = 'Undo') { const t = $('#toast'); clearTimeout(toastTimer); t.hidden = false; t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="link">${name}</button>` : ''}`; if (undo) $('button', t).onclick = () => { undo(); t.hidden = true; }; toastTimer = setTimeout(() => { t.hidden = true; }, undo ? 25000 : 7000); }
+const moveOn = (id) => afterMode() === 'next' ? next(id) : select(null);
+async function tick(v) { try { await call('mark', { terminal: v.terminal, what: 'done' }); toast(`Done: ${place(v)}`, () => call('mark', { terminal: v.terminal, what: 'reopen' })); if (sel === v.id) moveOn(v.id); } catch (e) { toast(`Failed: ${e.message}`); } }
+async function finish(what, body = {}) { const v = find(sel); if (!v?.note?.need || (what === 'done' && !v.isOpen)) return; if (!await act('mark', { what, ...body })) return; toast(`${what === 'done' ? 'Done' : 'Set aside'}: ${v.workspace}`, () => call('mark', { terminal: v.terminal, what: 'reopen' }).then(() => select(v.id))); moveOn(v.id); }
+function laterMenu() { if (!find(sel)?.note?.need || $('#later').hidden) return; const box = $('#laters'); box.hidden = !box.hidden; const at = (t) => { if (t.startsWith('+')) return Date.now() + +t.slice(1) * 6e4; const [h, m] = t.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); if (d <= Date.now()) d.setDate(d.getDate() + 1); return +d; };
+  box.innerHTML = (config.later ?? [['In an hour', '+60']]).map(([n]) => `<button>${esc(n)}</button>`).join(''); [...box.children].forEach((b, i) => { b.onclick = () => finish('later', { until: at(config.later[i][1]) }); }); if (!box.hidden) box.firstChild?.focus(); }
+async function send() { const b = $('#msg'), id = sel, v = find(id); if (!await settled() || id !== sel) return; const text = b.value; if (!text.trim() || $('#send').disabled) return; $('#send').disabled = true; const ok = await act('send', { text: withPaths(text) }); $('#send').disabled = false; if (!ok) return; drafts.delete(id); if (id !== sel) return; put(b, ''); toast(`Sent to ${v.workspace}`); if (afterMode() === 'stay') { scrolled = false; setTimeout(loadTalk, 1500); } else moveOn(id); }
+
+$('#close').onclick = () => select(null); $('#full').onclick = () => setFull(!full); $('#send').onclick = send; $('#done').onclick = () => finish('done'); $('#later').onclick = laterMenu; $('#clear').onclick = () => clear([sel]); $('#leave').onclick = () => leave([sel]); $('#type').onclick = () => typeInto(!typeOn);
+$('#open').onclick = () => act('open', {}).then((ok) => ok && toast('Shown in Orca')); $('#unread').onclick = () => { clearTimeout(seenTimer); act('mark', { what: 'unseen' }).then((ok) => ok && select(null)); };
+$('#after').onchange = (e) => { pref('after', e.target.value); desk.focus({ preventScroll: true }); };
+desk.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
+$('#msg').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+for (const mic of [$('#mic'), $('#hiremic')]) mic.onclick = () => talk(!holding);
+scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) select(null); else if (typeOn && !$('#termbox').contains(e.target)) typeInto(false); });
+desk.addEventListener('click', (e) => { if (e.detail && !typeOn && document.activeElement?.tagName === 'BUTTON') desk.focus({ preventScroll: true }); }); // so the letter keys work again
+addEventListener('resize', () => sel && layout());
+
+// ---- voice: tap ` to start, tap it again to stop. Words appear in the box while you talk, and a careful pass over
+// the whole recording replaces them when you stop. Never sends by itself. ----
+let rec = null, holding = false, talkTimer = null, writing = null, settling = false; const micText = (t, on) => { for (const m of [$('#mic'), $('#hiremic')]) { m.textContent = t; m.classList.toggle('live', !!on); } }, talkingTo = () => hiring ? 'hire' : sel;
+const voice = async (blob, from = 0, live = false) => { const r = await fetch(`/api/voice?from=${from}${live ? '&live=1' : ''}`, { method: 'POST', headers: { 'X-Office-Token': token }, body: blob }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
+// Swaps the words heard so far for a better version, and leaves whatever you typed around them alone. False: you changed those words yourself.
+function hear(id, old, text) {
+  const here = id === talkingTo(), b = hiring ? $('#task') : $('#msg'); if (!here && id === 'hire') return true;
+  const v = here ? b.value : drafts.get(id) ?? '', i = old ? v.lastIndexOf(old) : v.trimEnd().length; if (i < 0) return false;
+  const to = old ? i + old.length : v.length, put = old || !i ? text : ` ${text}`, next = v.slice(0, i) + put + v.slice(to); if (!here) { drafts.set(id, next); return true; }
+  const way = b.selectionDirection, [s, e] = [b.selectionStart, b.selectionEnd].map((p) => p >= to ? p + next.length - v.length : Math.min(p, i + put.length)); b.value = next; b.setSelectionRange(s, e, way); if (e === next.length) b.scrollTop = b.scrollHeight; b.dispatchEvent(new Event('input')); return true;
+}
+// Sending while you talk stops the recording and waits for the finished words. False: do not send.
+async function settled() { if (!writing) return true; if (settling) return false; settling = true; if (holding) talk(false); try { return await writing; } finally { settling = false; } }
+async function talk(on) {
+  if (on === holding) return; clearInterval(talkTimer); holding = on; if (!on) { if (rec?.state === 'recording') rec.stop(); else micText('Talk (`)'); return; }
+  const id = talkingTo(); let finish; const mine = writing = new Promise((ok) => { finish = (good) => { if (writing === mine) writing = null; ok(good); }; });
+  try { voice(new Blob([])).catch(() => {}); const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }), parts = []; if (!holding || writing !== mine) { stream.getTracks().forEach((t) => t.stop()); return finish(true); }
+    const r = rec = new MediaRecorder(stream), sound = () => new Blob(parts, { type: r.mimeType }), join = (...t) => t.filter(Boolean).join(' '); let base = 0, at = 0, heard = 0, kept = '', said = '', aim = '', frame = 0, turn = 0; // base: where the words in the box begin. at: up to here they are settled. aim: what is being typed out
+    const theirs = () => { base = at = heard; kept = said = aim = ''; turn++; }; // you edited the words: they are yours now, and listening carries on after them
+    const put = (text) => { if (text === said || hear(id, said, text)) { said = text; return true; } // false: you edited these words, so finish typing after them and leave them to you
+      const rest = aim.slice(said.length); if (rest && ![24, 10, 4].some((n) => hear(id, said.slice(-n), said.slice(-n) + rest)) && (id === talkingTo() ? (hiring ? $('#task') : $('#msg')).value : drafts.get(id) ?? '').trim()) hear(id, '', rest.trim()); theirs(); return false; };
+    // New letters are typed out before the next words arrive. Corrections swap in place at once: nothing is ever backspaced. Not tied to the reduced-motion setting: Remote Desktop turns that on by itself, and this is text arriving, not movement.
+    const show = (text) => { cancelAnimationFrame(frame); const n = document.hidden ? text.length : Math.min(said.length, text.length); if (!put(text.slice(0, n))) return false; aim = text; const more = text.length - n, t0 = performance.now(), ms = Math.min(400, more * 25);
+      const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / ms)); if (put(text.slice(0, n + Math.round(more * k))) && k < 1) frame = requestAnimationFrame(step); }; if (more) frame = requestAnimationFrame(step); return true; };
+    const listen = async () => { for (let n = 0; r.state === 'recording';) { const t = Date.now(); if (parts.length > n) { n = parts.length; const mark = turn; try { const h = await voice(sound(), at, true); if (r.state !== 'recording') return; if (mark !== turn) continue; const text = join(kept, h.kept, h.text).replace(/[.…]+$/, ''); /* a full stop is only a guess until the next sentence */ if (!text || show(text)) { kept = join(kept, h.kept); at = h.at ?? at; heard = h.seconds ?? heard; } } catch { /* the full pass at the end still runs */ } } await new Promise((ok) => setTimeout(ok, Math.max(250, Date.now() - t))); } };
+    r.ondataavailable = (e) => e.data.size && parts.push(e.data); const from = Date.now(), tell = () => { const s = (Date.now() - from) / 1000 | 0; if (s >= 600) return talk(false); micText(`Listening ${s / 60 | 0}:${String(s % 60).padStart(2, '0')}. Stop (\`)`, true); }; tell(); talkTimer = setInterval(tell, 500);
+    r.onstop = async () => { stream.getTracks().forEach((t) => t.stop()); micText('Writing it down…'); cancelAnimationFrame(frame); if (aim) put(aim); let good = true; try { let h = await voice(sound(), base); if (h.text && !hear(id, said, h.text)) { theirs(); h = await voice(sound(), base); if (h.text) hear(id, '', h.text); } if (id === talkingTo()) { (hiring ? $('#task') : $('#msg')).focus(); if (!h.text && !said && !base) toast('Did not catch any words'); } } catch (e) { good = false; toast(`Voice failed: ${e.message}`); } finish(good); if (!holding) micText('Talk (`)'); };
+    r.start(250); listen();
+  } catch (e) { holding = false; finish(false); micText('Talk (`)'); toast(e.name === 'NotAllowedError' ? 'The browser blocked the microphone. Allow it for this page.' : `No microphone: ${e.message}`); }
+}
+// Dropped outside the building: they parachute to the staff room, which is where cleared workers wait. Same as Clear.
+const cantClear = (v) => isChat(v) ? 'this one is a chat, so clear it in Orca' : v.kind === 'blocked' ? 'they are waiting on an answer from you' : live(v) ? 'they are still working' : !['claude', 'codex'].includes(v.type) ? 'the tower can only clear Claude and Codex' : 'there is nothing to clear';
+tower.outside = (v) => v.kind === 'temp' || v.kind === 'free' ? { ok: false, hint: 'Drop: they parachute to the staff room' } : canClear(v) ? { ok: true, hint: 'Drop to clear their thread. They parachute to the staff room, free for new work' } : { ok: false, hint: `Can't be cleared: ${cantClear(v)}` };
+async function parachute(id) { const v = find(id); if (!v || v.kind === 'free') return; if (!canClear(v)) return toast(`${place(v)} was not cleared: ${cantClear(v)}. They are walking back.`); if (!(await clear([id]))?.includes(id)) tower.release(id); }
+// ---- clearing threads and letting workers go. Both can be undone, so they act at once and only ask when something would be lost ----
+const names = (vs) => vs.length === 1 ? place(vs[0]) : `${vs.length} workers`;
+async function clear(ids, force) {
+  const vs = ids.map(find).filter((v) => v && canClear(v)), done = [], lost = [], bad = []; if (!vs.length) return toast('Nothing to clear there'); if (vs.length > 1) toast(`Clearing ${vs.length} threads…`);
+  for (const v of vs) try { (await call('clear', { terminal: v.terminal, force: !!force })).ask ? lost.push(v) : done.push(v); } catch (e) { bad.push(`${place(v)}: ${e.message}`); }
+  if (done.some((v) => v.id === sel)) { drafts.delete(sel); put($('#msg'), ''); moveOn(sel); }
+  const ok = done.map((v) => v.id); if (lost.length) { toast(`${done.length ? `Cleared ${names(done)}. ` : ''}${names(lost)} can't be brought back afterwards.`, () => clear(lost.map((v) => v.id), true), 'Clear anyway'); return ok; }
+  if (bad.length) { toast(`Not cleared. ${bad.join('. ')}`); return ok; }
+  toast(`Cleared: ${names(done)}`, force ? null : async () => { for (const v of done) try { await call('unclear', { terminal: v.terminal }); tower.release(v.id); } catch (e) { toast(`Could not bring back ${place(v)}: ${e.message}`); } }); return ok;
+}
+const WHY = { working: 'still working', job: 'running a background job, which would stop', lost: 'not able to come back afterwards' };
+async function leave(ids, force) {
+  const vs = ids.map(find).filter((v) => v && canLeave(v)), done = [], ask = [], bad = []; if (!vs.length) { ids.forEach((id) => tower.release(id)); return toast('This one is a chat. Close it in Orca.'); } if (vs.length > 1) toast(`Letting ${vs.length} workers go…`);
+  for (const v of vs) try { const r = await call('leave', { terminal: v.terminal, force: !!force, ch: tower.actors.get(v.id)?.ch }); if (r.ask) { ask.push([v, r.ask]); tower.release(v.id); } else { done.push([v, r.left]); managing?.delete(v.id); gone.add(v.id); if (sel === v.id) { drafts.delete(sel); put($('#msg'), ''); select(null); last = null; } tower.leave(v.id); redraw(); } } catch (e) { bad.push(`${place(v)}: ${e.message}`); tower.release(v.id); }
+  if (ask.length) return toast(`${done.length ? `${names(done.map(([v]) => v))} let go. ` : ''}${ask.length === 1 ? `${place(ask[0][0])} is ${WHY[ask[0][1]]}.` : `${ask.length} are ${[...new Set(ask.map(([, w]) => WHY[w]))].join(', or ')}.`}`, () => leave(ask.map(([v]) => v.id), true), 'Let go anyway');
+  if (bad.length) return toast(`Not let go. ${bad.join('. ')}`); const back = done.filter(([, id]) => id);
+  toast(`${names(done.map(([v]) => v))} let go`, back.length ? () => back.length === 1 ? rehire(back[0][1]) : manage(true) : null, back.length === 1 ? 'Bring back' : 'See the list');
+}
+async function rehire(id) {
+  const l = left.find((x) => x.id === id), key = `hire:${crypto.randomUUID()}`; if (!l) return toast('They are no longer on the list'); mine.set(key, { key, repo: l.repo, workspace: l.workspace, type: 'claude', ch: null, at: Date.now() }); onState(); toast(`${l.workspace} is coming back`);
+  try { await call('rehire', { id, key }); setTimeout(() => { mine.delete(key); onState(); }, 5000); } catch (e) { mine.delete(key); hires = hires.filter((x) => x.key !== key); onState(); toast(`Could not bring back ${l.workspace}: ${e.message}`); }
+}
+function manage(on) { managing = on ? new Set() : null; if (sel) select(null); home(); }
+const quietFor = (v) => v.kind !== 'working' && v.kind !== 'starting' && v.kind !== 'free' && !v.isOpen && v.age > DAY * (config.packAwayAfterDays ?? 3);
+function manageView() {
+  for (const id of managing) if (!find(id)) managing.delete(id); const list = all.filter((v) => v.kind !== 'starting').sort((a, b) => (live(a) ? 1 : 0) - (live(b) ? 1 : 0) || (a.isOpen ? 1 : 0) - (b.isOpen ? 1 : 0) || a.since - b.since), free = list.filter((v) => v.kind === 'free' && canLeave(v)), quiet = list.filter((v) => quietFor(v) && canLeave(v)), n = managing.size, c = [...managing].filter((id) => canClear(find(id))).length;
+  const line = (v) => `<label class="item row pick"><input type="checkbox" data-pick="${esc(v.id)}" ${managing.has(v.id) ? 'checked' : ''} ${canLeave(v) ? '' : 'disabled'}><span class="body">${head(v)}<span class="t">${esc(recap(v))}</span><span class="m">${canLeave(v) ? live(v) ? 'Working now' : `Quiet for ${span(v.age)}${v.monitoring ? '. Background job still running' : ''}` : 'A chat. Close it in Orca'}</span></span></label>`;
+  return `<div class="head"><h1>Manage workers</h1><div class="sub">Letting someone go closes their session. The workspace and its files stay in Orca.</div><div class="bar"><button data-all="free" ${free.length ? '' : 'disabled'}>Tick free (${free.length})</button><button data-all="quiet" ${quiet.length ? '' : 'disabled'} title="Nothing open, and no activity for ${config.packAwayAfterDays ?? 3} days">Tick long quiet (${quiet.length})</button><button data-all="none" ${n ? '' : 'disabled'}>Untick all</button><button id="manageback">Back (Esc)</button></div></div>
+    <div class="scroll">${left.length ? `<details data-fold="left" ${open.has('left') ? 'open' : ''}><summary>Let go earlier (${left.length})</summary>${left.map((l) => `<div class="row pick was"><span class="body">${head(l)}<span class="t">${esc(l.about || l.title || '')}</span><span class="m">Left ${span(Date.now() - l.at)} ago</span></span><button data-back="${esc(l.id)}">Bring back</button></div>`).join('')}</details>` : ''}${list.map(line).join('')}</div>
+    <div class="tray"><button class="go" id="letgo" ${n ? '' : 'disabled'}>Let go${n ? ` ${n} ${n === 1 ? 'worker' : 'workers'}` : ''}</button><button id="clearsome" ${c ? '' : 'disabled'} title="End their conversations and keep them for new work">Clear${c ? ` ${c} ${c === 1 ? 'thread' : 'threads'}` : ''}</button></div>`;
+}
+function manageWire(p) {
+  const list = all.filter(canLeave); p.querySelectorAll('[data-pick]').forEach((b) => { b.onchange = () => { b.checked ? managing.add(b.dataset.pick) : managing.delete(b.dataset.pick); home(); $(`[data-pick="${CSS.escape(b.dataset.pick)}"]`, p)?.focus(); }; });
+  p.querySelectorAll('[data-all]').forEach((b) => { b.onclick = () => { if (b.dataset.all === 'none') managing.clear(); else for (const v of list) if (b.dataset.all === 'free' ? v.kind === 'free' : quietFor(v)) managing.add(v.id); home(); }; }); p.querySelectorAll('[data-back]').forEach((b) => { b.onclick = () => rehire(b.dataset.back); });
+  $('#manageback').onclick = () => manage(false); $('#letgo').onclick = () => leave([...managing]); $('#clearsome').onclick = () => { const ids = [...managing].filter((id) => canClear(find(id))); managing.clear(); clear(ids); };
+}
+// ---- hiring: drop someone on a floor, or press W, then say what they should work on ----
+let hiring = null;
+const projectOf = (repo) => office.projects.find((p) => p.repo === repo), floorsFirst = () => [...new Set([...Object.keys(config.rooms).map(projectOf).filter(Boolean), ...office.projects])], chosen = () => office.projects.find((p) => p.id === $('#project').value);
+function openHire({ temp, repo, spot }) {
+  if (!office.projects.length) { tower.release(temp); return toast('Still reading the project list from Orca. Try again in a moment.'); }
+  if (hiring && hiring.temp !== temp) tower.release(hiring.temp); if (sel) select(null);
+  closeRoom(); const kitchen = office.projects.filter((p) => tower.kitchenHas(p.repo)), rooms = floorsFirst().filter((p) => !kitchen.includes(p)), opt = (p) => `<option value="${esc(p.id)}">${esc(tower.roomOf(p.repo).label)}</option>`;
+  if (repo === '~kitchen' && !kitchen.length) { tower.release(temp); return toast('No project uses the kitchen yet.', () => openRoom(), 'Choose one'); }
+  hiring = { temp: temp ?? tower.bench.find((b) => tower.actors.get(b.id)?.rest && b.type === 'claude')?.id ?? tower.bench[0]?.id, name: '' };
+  $('#project').innerHTML = `<optgroup label="Floors">${rooms.map(opt).join('')}</optgroup>${kitchen.length ? `<optgroup label="Kitchen">${kitchen.map(opt).join('')}</optgroup>` : ''}`; $('#project').value = (repo === '~kitchen' ? kitchen[0] : projectOf(repo) ?? (repo === undefined ? null : rooms.find((p) => !tower.suites.some((u) => u.repo === p.repo))) ?? rooms[0] ?? kitchen[0]).id; // empty office: offer a project that has no floor
+  $('#kind').innerHTML = office.types.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join(''); const type = tower.bench.find((b) => b.id === hiring.temp)?.type; $('#kind').value = office.types.some((t) => t.id === type) ? type : office.types.find((t) => t.default)?.id ?? office.types[0].id;
+  put($('#task'), $('#newname').value = ''); $('#hireerr').hidden = $('#tip').hidden = true; $('#hire').hidden = false; seats();
+  // Sit just above or below the floor they were dropped on, so you can still see it.
+  const h = $('#hire'), f = $('#floor').getBoundingClientRect(), top = spot ? f.top + (tower.bases[spot.f] + 14) * tower.s - $('#floor').scrollTop : (f.height - h.offsetHeight) / 2; h.style.top = `${Math.max(12, Math.min(innerHeight - h.offsetHeight - 12, top + h.offsetHeight > innerHeight - 12 && spot ? top - 100 * tower.s - h.offsetHeight : top))}px`; h.style.left = `${Math.max(12, f.left + (f.width - h.offsetWidth) / 2)}px`; $('#task').focus();
+}
+function seats() { // a new workspace for Git projects; plain folders usually hold one, so share it
+  const p = chosen(), s = p.spaces; $('#hireh').textContent = `New worker for ${tower.roomOf(p.repo).label}`; $('#space').innerHTML = `<option value="">${p.git ? 'A new workspace with its own branch' : 'A new workspace in the same folder'}</option>${s.length ? `<optgroup label="Share a workspace">${s.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}${w.agents ? ` (${w.agents} there now)` : ''}</option>`).join('')}</optgroup>` : ''}`;
+  $('#space').value = p.git || !s.length ? '' : s[0].id; nameRow();
+}
+const SMALL = /(\s+(a|an|and|at|by|for|from|in|into|is|of|on|or|that|the|this|to|why|with))+$/i;
+const suggest = () => $('#task').value.replace(PIC, ' ').replace(/[^\p{L}\p{N} ._-]/gu, ' ').trim().split(/\s+/).slice(0, 5).join(' ').slice(0, 40).replace(SMALL, '').replace(/^[ ._-]+|[ ._-]+$/g, '') || 'New thread';
+function nameRow() { $('#namerow').hidden = !!$('#space').value; $('#newname').placeholder = suggest(); }
+function closeHire(keep) { if (!hiring) return; if (holding) talk(false); if (!keep) tower.release(hiring.temp); hiring = null; $('#hire').hidden = true; document.activeElement?.blur?.(); }
+async function hireNow() {
+  if (!await settled() || !hiring) return;
+  const p = chosen(), space = p.spaces.find((w) => w.id === $('#space').value), type = $('#kind').value, task = $('#task').value.trim(), name = space?.name ?? ($('#newname').value.trim() || suggest()), a = tower.actors.get(hiring.temp), human = type === 'claude', look = a && human === a.ch < 11 ? a.ch : human ? Math.random() * 11 | 0 : 11;
+  if (!space && !/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,59}$/u.test(name)) { $('#hireerr').hidden = false; $('#hireerr').textContent = 'Use letters, numbers, spaces, dots or dashes for the name.'; return $('#newname').focus(); }
+  const key = `hire:${crypto.randomUUID()}`, h = { key, repo: p.repo, workspace: name, type, ch: look, at: Date.now() }, label = tower.roomOf(p.repo).label, back = { p: p.id, space: space?.id ?? '', task, name: $('#newname').value, type };
+  mine.set(key, h); tower.adopt(hiring.temp, key, look); closeHire(true); onState(); toast(`${name} is joining ${label}`);
+  try { await call('hire', { key, project: p.id, space: space?.id ?? null, name, type, task: withPaths(task), ch: look }); setTimeout(() => { mine.delete(key); onState(); }, 5000); }
+  catch (e) { mine.delete(key); hires = hires.filter((x) => x.key !== key); onState(); toast(`Could not start ${name}: ${e.message}`, () => { openHire({ repo: p.repo }); put($('#task'), back.task); $('#newname').value = back.name; $('#kind').value = back.type; $('#space').value = back.space; nameRow(); }, 'Try again'); }
+}
+// ---- how a floor looks: name, colour, furniture and logo. Changes show in the tower while you choose, and are kept when you save ----
+let trying = null, before = null;
+const look = (cfg, { repo, look: l }) => { const shared = (cfg.kitchen?.projects ?? []).filter((r) => r !== repo); return { ...cfg, rooms: { ...cfg.rooms, [repo]: { ...cfg.rooms[repo], ...l } }, kitchen: { ...cfg.kitchen, projects: l.kitchen ? [...shared, repo] : shared } }; };
+const option = (value, text) => `<option value="${esc(value)}">${esc(text)}</option>`;
+function openRoom(repo) {
+  const list = floorsFirst(); if (!list.length) return toast('Still reading the project list from Orca. Try again in a moment.'); closeHire(); closeRoom(); if (sel) select(null);
+  $('#roomrepo').innerHTML = list.map((p) => option(p.repo, tower.roomOf(p.repo).label)).join(''); $('#roomrepo').value = repo && projectOf(repo) ? repo : (list.find((p) => tower.kitchenHas(p.repo)) ?? list[0]).repo;
+  $('#roomtheme').innerHTML = Object.entries(THEMES).map(([id, t]) => option(id, t.name)).join(''); $('#roomlogo').innerHTML = option('', 'First letter') + Object.keys({ ...LOGOS, ...config.logos }).map((id) => option(id, cap(id))).join('');
+  $('#room').hidden = false; $('#tip').hidden = true; fillRoom(); const h = $('#room'), f = $('#floor').getBoundingClientRect(); h.style.top = `${Math.max(12, (innerHeight - h.offsetHeight) / 2)}px`; h.style.left = `${Math.max(12, f.right - h.offsetWidth - 24)}px`; $('#roomname').focus();
+}
+function fillRoom() {
+  if (before) config = before; before = config; trying = null; const repo = $('#roomrepo').value, r = tower.roomOf(repo), own = !!config.rooms[repo]?.floor && !config.rooms[repo]?.theme; tower.update(views, config);
+  $('#roomh').textContent = `${r.label}: the floor`; $('#roomname').value = r.label; $('#roomkitchen').checked = tower.kitchenHas(repo); $('#roomstar').checked = !!r.star; $('#roomkeep').checked = !!r.keep; $('#roomerr').hidden = true;
+  $('#roomtheme option[value=""]')?.remove(); if (config.rooms[repo]?.floor) $('#roomtheme').insertAdjacentHTML('afterbegin', option('', 'Its own set')); $('#roomtheme').value = own ? '' : r.theme; $('#roomlogo option[value="~"]')?.remove(); if (Array.isArray(r.logo)) $('#roomlogo').insertAdjacentHTML('afterbegin', option('~', 'Its own logo')); $('#roomlogo').value = Array.isArray(r.logo) ? '~' : r.logo ?? '';
+  $('#roomcolors').querySelectorAll('input').forEach((i) => i.remove()); for (const c of [...new Set([r.color, ...COLORS])]) $('#roomcolors').insertAdjacentHTML('beforeend', `<input type="radio" name="color" value="${c}" aria-label="Color ${c}" style="background:${c}" ${c === r.color ? 'checked' : ''}>`);
+}
+function chosenLook() { const l = { label: $('#roomname').value.trim(), color: $('#roomcolors input:checked').value, theme: $('#roomtheme').value, logo: $('#roomlogo').value, kitchen: $('#roomkitchen').checked, star: $('#roomstar').checked, keep: $('#roomkeep').checked }; if (l.logo === '~') delete l.logo; return l; }
+function tryRoom() { const l = chosenLook(); if (!l.label) delete l.label; trying = { repo: $('#roomrepo').value, look: l }; config = look(before, trying); tower.update(views, config); }
+function closeRoom(saved) { if ($('#room').hidden) return false; $('#room').hidden = true; if (!saved && before) config = before; trying = before = null; document.activeElement?.blur?.(); onState(); return true; }
+async function saveRoom(l) {
+  const repo = $('#roomrepo').value, name = l?.label ?? tower.roomOf(repo).label; if (l && !l.label) { $('#roomerr').hidden = false; $('#roomerr').textContent = 'Give the floor a name.'; return $('#roomname').focus(); }
+  try { await call('room', { repo, look: l }); if (l) config = look(before, { repo, look: l }); else if (isDemo) { config = { ...before, rooms: { ...before.rooms, [repo]: original.rooms[repo] ?? design(repo) }, kitchen: original.kitchen }; } closeRoom(true); toast(l ? `${name} saved` : `${name} has its original look back`); }
+  catch (e) { $('#roomerr').hidden = false; $('#roomerr').textContent = `Not saved: ${e.message}`; }
+}
+let original = null;
+$('#roomrepo').onchange = fillRoom; $('#roomcancel').onclick = () => closeRoom(); $('#roomreset').onclick = () => saveRoom(null); $('#room').onsubmit = (e) => { e.preventDefault(); saveRoom(chosenLook()); }; for (const id of ['roomname', 'roomcolors', 'roomtheme', 'roomlogo', 'roomkitchen', 'roomstar', 'roomkeep']) $(`#${id}`).oninput = tryRoom;
+
+$('#project').onchange = seats; $('#space').onchange = nameRow; $('#task').oninput = nameRow; $('#hirecancel').onclick = () => closeHire(); $('#hire').onsubmit = (e) => { e.preventDefault(); hireNow(); };
+$('#task').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); hireNow(); } };
+
+const typing = (e) => /TEXTAREA|INPUT|SELECT/.test(e.target.tagName);
+addEventListener('keydown', (e) => { if (typeOn && e.key !== 'Escape' && !(holding && e.key === '`')) return termKey(e); if (e.key === 'Escape' && (tower.cancelDrag() || hiring)) return closeHire(); if (e.key === 'Escape' && closeRoom()) return; if (e.key === 'Escape' && !$('#laters').hidden) { $('#laters').hidden = true; return; } if (e.key === 'Escape' && sel) return select(null); if (e.key === 'Escape' && managing) return manage(false); if (e.code === 'KeyV' && e.altKey && !e.ctrlKey && !e.metaKey && (sel || hiring)) { e.preventDefault(); if (!e.repeat) clipPicture(); return; } if ((e.code === 'Backquote' || e.key === '`') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (sel || hiring) && (holding || !typing(e) || !e.target.value)) { e.preventDefault(); if (!e.repeat) talk(!holding); return; } // in a box with words in it, ` is just a character
+  if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
+  if (e.repeat) return; if (k === 'w' && !sel) { e.preventDefault(); return openHire({}); } if (hiring || !$('#room').hidden) return; if (k === 'm' && !sel) return manage(!managing); if (k === 'n') next(); if (k === 'o' && !sel && find(last)) select(last); if (!sel) return; if (k === 'f') setFull(!full); if (k === 't' && !both) setTab(tab === 'talk' ? 'term' : 'talk'); if (k === 'd') finish('done'); if (k === 'l') laterMenu(); if (k === 'r') { e.preventDefault(); $('#msg').focus(); } });
+
+const notice = (t) => { $('#notice').hidden = !t; $('#notice').textContent = t ?? ''; };
+await tower.load();
+if (isDemo) { config = original = demoConfig(await (await fetch('/office.config.json')).json()); call = demo((a, left) => onState(structuredClone(a), config, { office: demoOffice(config), left: structuredClone(left) })).call; }
+else { const es = new EventSource(`/api/events?token=${token}`); es.onmessage = (e) => { const d = JSON.parse(e.data); notice(d.error ? `Orca: ${d.error}` : d.problem); onState(d.agents, d.config, d); }; es.onerror = () => notice('Lost the tower server. Restart it, then reload this page.'); }
+globalThis.__tower = { tower, select, line, get views() { return views; }, get all() { return all; }, get sel() { return sel; } };

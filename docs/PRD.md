@@ -1,0 +1,172 @@
+# The Tower: what it should do for you
+
+Combined business and product requirements. Sections marked **Built** can be tried now; the rest is proposed.
+
+## The problem
+
+You run many threads across many projects. When one stops, nothing tells you whether it needs a decision, needs you to do something, or is simply finished, so you have to open each one to find out.
+
+Two things shape the design. Most finished threads need nothing from you, so they should not compete for attention. And looking for a question mark misses most of the ones that do need you: agents more often end with something for you to do than with a question.
+
+## Goals
+
+1. At a glance, know how many threads need you and which one to open first.
+2. Never reopen a thread just to check whether you have read it.
+3. Nothing you put off gets lost.
+4. Quiet projects take no space, and come back by themselves.
+
+Not goals: replacing Orca, running agents without you, or scoring how productive you are.
+
+**How we will know it works** (targets are proposals)
+
+- Threads that need you: typical wait under 4 minutes, and none unopened for more than an hour while you are at the desk.
+- You move fewer than 1 in 20 threads to a different pile.
+- You open the tower first, not Orca's thread list.
+
+## What each thread needs. **Built**
+
+When an agent finishes, Claude Haiku reads its last message and puts it in one pile, with a one-line headline, a reminder of what the thread is about, and up to three suggested replies.
+
+| Pile | Meaning | Where the agent goes |
+|---|---|---|
+| Needs input | Paused mid-task until you answer | Penthouse |
+| Needs an answer | Cannot continue until you choose or approve | Penthouse |
+| To do | You must do something: sign in, send, test, pay | Penthouse |
+| To read | Finished, and worth knowing | Stays at the desk with a "Read" sign |
+| Nothing needed | Finished, routine | Stays at the desk and settles by itself |
+
+**"Working" means working.** Orca keeps calling an agent "working" while a background job of its is still running, even when the agent itself stopped days ago. The tower goes by the agent's own turn: once that ends, its last message is sorted like any other. If it needs nothing, it is listed under "Only a background job running".
+
+People hold up a word (Input, Answer, To do, Read), not a symbol. A red dot means you have not opened the thread. It says nothing about importance: that is the word and its color. Each person wears their project's emblem, and the line has project names under it.
+
+If a thread is in the wrong pile, one click moves it. Each correction is saved, so the sorting can be tuned to you later.
+
+Borderline messages can land differently from one run to the next, so your corrections matter.
+
+## The priority board. **Built**
+
+The side panel and the board on the penthouse wall show the same thing in the same order. Every thread looks the same: the project first, then what the thread is about, then what it wants from you.
+
+| Section | What is in it |
+|---|---|
+| Important | The agent can't go on without you, something is time-sensitive, or it is the time you asked to be reminded |
+| Upcoming | Your own to-dos, and threads you set aside, with the time they come back |
+| To read | Finished, and worth knowing |
+| Working now | Running at this moment |
+
+Within Important and Upcoming, fixed rules decide the order: time-sensitive first; then today's before anything open for more than a day, so old items don't bury new ones; then needs input, needs an answer, to do; then starred projects; then whichever has waited longest. N opens the first one.
+
+On the wall, each note is one thread, shown by its project's emblem. A red dot means you have not opened it. Click a note to open it.
+
+What a thread wants is shown on the board and inside that thread's own window, never in another thread's window.
+
+## Read is not done. **Built**
+
+These are two separate marks:
+
+- **Read.** "New" and bold text mean you have not opened it. Tags look the same either way. Opening it in Orca counts too. "Mark not opened" puts it back.
+- **Done.** A decision or to-do stays in line after you read it, until you reply, press Done, or set it aside. A report settles as soon as you open it.
+
+## Follow-ups. **Partly built**
+
+**Built:** Later (in an hour, tonight, tomorrow) works on any finished thread, including reports. When the time comes, the agent goes back up to the penthouse and the thread moves to Important. Done can be undone.
+
+**Proposed next, in this order:**
+
+1. **Follow-up list.** Agents often end with "want me to also…?". Save the offer with one click and it becomes a follow-up attached to that thread.
+2. **Dates found for you.** "The import runs tonight at 9" suggests coming back at 9:15.
+3. **Spoken reminders.** "Remind me Monday to check the draft."
+
+## Floors, lights and hiding. **Built**
+
+- Three or more threads get their own floor. Smaller projects share one, two to a floor.
+- Lights go off when nobody on that floor is working and nothing there needs you.
+- After 3 quiet days a thread is packed away and its empty floor disappears. If it still has something open, that takes 7 days.
+- A background job alone does not keep the lights on.
+- Packed-away threads stay listed with a count of open items, and return as soon as there is activity.
+- `"keep": true` on a project stops it from being packed away. `"star": true` moves it up the line.
+
+## Adding a worker. **Built**
+
+Three people in grey wait by the street door in the staff room. They belong to no project, and nothing runs or costs anything until you hire one.
+
+1. Drag one onto a floor, click one, press the + on a floor's sign, or press W.
+2. A card asks what they should work on, which agent to use, and where: a new workspace with its own branch, or one that is already there.
+3. Start work creates the workspace and agent in Orca. The desks move over, the new person sits down, and someone else takes their place on the bench.
+
+You can leave the task empty. They sit at the new desk and wait for your first message.
+
+## The elevator. **Built**
+
+There is one car for the whole building, with room for four. People who change floor walk to the door and wait. The car keeps going the way it is headed and stops for anyone inside who wants off, and for anyone waiting who is going the same way. It turns round only when nobody further on needs it. It holds the door briefly for someone who is almost there.
+
+## The penthouse. **Built**
+
+The top floor is yours, because that is where things get decided. Agents who need you take the elevator up and line up at your desk, first in line nearest to you. Click the desk to open the next one.
+
+## Floors. **Built**
+
+- **Automatic.** A project gets a floor with its first thread: a readable name, the color least like the ones in use, its first letter as a logo, and furniture chosen from words in its name. It keeps that look from then on. Only projects marked as loose go to the kitchen.
+- **Your own look.** The three dots on a sign, or the Floors button: name, color, furniture, logo, star, never pack away, or no floor. Changes show in the tower while you choose.
+- **Quiet floors fold** to a strip with the name and whoever is asleep. Quiet means nobody working, nothing waiting for you, nothing finished in the last hour and nobody walking there. It opens when something happens, when someone is dropped on it, or when you click it. One floor at a time stays open by hand. Projects keep their order, so nothing jumps around.
+- **The penthouse stays in view** while the rest scrolls, and still takes clicks and drags.
+- **Free workers keep no desk.** They are in the staff room, so a project with only free workers has no floor.
+- **Later:** separate buildings for work, clients and personal, once there are 20 or more active projects.
+
+## The kitchen. **Partly built**
+
+**Built:** the kitchen is for loose threads and ideas that belong to no project. They sit at its tables. It shares a floor while it is quiet, and gets a whole floor once it has more than four threads.
+
+## The staff room. **Built**
+
+The ground floor, with the street door. Cleared workers wait here for new work, on the couch, at the ping-pong table, the arcade machine, the treadmill or the coffee bar. Everyone keeps their place until they get work. New people to hire stand by the door. A narrow window shows less furniture.
+
+**Proposed next:** a "New quick thread" button. Type or say something and an agent sits down at the table. If it turns into real work, move it to a floor.
+
+## Clearing and letting go. **Built**
+
+- **Done** ticks off what a thread wants from you. The conversation stays.
+- **Clear** ends the conversation and keeps the worker, who goes to the staff room, free for new work. Undo brings the conversation back.
+- **Let go** closes the worker's session. They leave by the street door. The workspace, its files and its branch stay in Orca. You can also drag someone to the door.
+- **Drag someone outside the building** to clear them: they parachute to the street and go into the staff room. A note says so before you let go, and Undo works as for Clear. Anyone who can't be cleared lands and walks back to their desk.
+- **Manage workers (M)** lists everyone, quietest first, to let go or clear several at once. "Let go earlier" there brings people back with their conversation.
+
+These act at once because they can be undone. The tower asks first when someone is working, has a background job running, or could not be brought back. Chats can only be closed in Orca.
+
+A thread names itself after its work, and again after a clear, so desks show the thread's name. A workspace keeps the name you gave it.
+
+## Voice. **Built**
+
+Tap ` or the button, talk, and tap again, the same as in Claude Code. If the box already has words in it, ` is just a character. It stops by itself after 10 minutes. The words appear in the reply box while you talk, and a more careful pass tidies them when you stop. You can edit around them as you go. They are never sent for you; pressing Enter while talking stops, waits for the finished words and sends them.
+
+It runs on this computer, so audio never leaves it. With an NVIDIA card, a 7-second sentence takes under half a second once loaded, and about 7 seconds the first time. It uses about 1.3 GB of the card and lets go after 10 idle minutes. Without one it runs on the processor, which is slower. It listens for your project names.
+
+**Proposed later:** spoken commands (next, done, later) and reading the headline aloud.
+
+## Handling a run of threads. **Built**
+
+A thread opens as a large window over the tower, with your list still beside it.
+
+- **Conversation** is the readable view: what you asked, what the agent said, and its steps counted rather than listed. It opens at the start of the latest answer.
+- **Terminal** is the agent's real screen, with the type sized so its full width fits. Click it and your keys go straight to it, pasted text and pictures included. What you type shows at once, and Claude's own suggestion is dimmed so it does not look typed.
+- **Pictures.** Paste one or press Alt+V in a reply or a new worker's task. You see a thumbnail; the agent gets the file's path.
+- **Full screen** (F) shows both side by side.
+- **Snap back** (Esc) shrinks the window into the agent, even while you are typing in its terminal. "Send Esc to agent" is a button, so closing the window can't interrupt anyone. An unsent reply is kept and marked on the thread in the panel. O reopens the last thread.
+
+After you send, the window snaps back. You can choose "Open the next one" to run through the line without stopping, or "Stay here". Done and Later follow the same choice, except that "Stay here" still closes a finished thread. N opens the next one at any time.
+
+## Limits
+
+- The page works only on this computer, because it can type into your agents.
+- Message text goes only to Claude, through your existing login. Nothing goes to OpenAI except descriptions of the artwork.
+- Sorting costs about $0.0006 a message, or about 2 cents for 35 messages.
+- If sorting fails, the tower falls back to looking for a question and tries again a minute later.
+
+## Private area. **Built**
+
+The shared code names nobody's projects. Your settings, logos, thread notes, hires and pictures are in `private/`, which git ignores. The demo has made-up projects of its own, so it is safe to show or record.
+
+## Order of work
+
+1. **Next:** the follow-up list, quick threads in the kitchen, and alerts.
+2. **Later:** theme packs, agents outside Orca, dates found for you, spoken commands, sorting tuned from your corrections.

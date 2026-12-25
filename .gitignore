@@ -1,0 +1,11 @@
+# Yours, and never uploaded
+private/
+data/
+.env
+
+node_modules/
+voice/.venv/
+voice/*.webm
+__pycache__/
+.DS_Store
+.claude/settings.local.json

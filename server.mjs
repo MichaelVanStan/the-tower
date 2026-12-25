@@ -1,0 +1,165 @@
+// Local bridge between Orca and the office page. No dependencies: `node server.mjs`.
+// It listens on this machine only. Because it can type into agents that run without permission
+// prompts, every API call needs a per-launch token, a local Host header and a same-origin Origin.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { ROOT, PRIVATE as DATA, settings, problem } from './private.mjs';
+import { orcaIn } from './orca.mjs';
+import { ThreadStore } from './threads.mjs';
+import { Hires } from './hires.mjs';
+import { Leaving } from './leaving.mjs';
+import { Rooms } from './rooms.mjs';
+import { transcribe } from './voice/voice.mjs';
+
+const PORT = Number(process.env.PORT ?? 4317);
+const TOKEN = randomBytes(24).toString('hex');
+const POLL_MS = 2500;
+const orca = orcaIn(20000);
+
+// The last question an agent left at the end of its message, if there is one.
+export function trailingQuestion(text) {
+  // Bullets are skipped: a question inside a list is usually something the agent reports, not asks.
+  const lines = (text ?? '').trim().split('\n').map((l) => l.trim()).filter(Boolean).slice(-2).filter((l) => !/^([-*]|\d+\.)\s/.test(l)).reverse();
+  for (const l of lines) {
+    const plain = l.replace(/[*_`]/g, '').trim();
+    if (!plain.endsWith('?')) continue;
+    return plain.split(/(?<=[.!?])\s+/).filter((s) => s.endsWith('?')).slice(-2).join(' ');
+  }
+  return null;
+}
+
+const threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA);
+let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0;
+const clients = new Set();
+let lastSent = '';
+
+function normalise(worktrees) {
+  const agents = [];
+  for (const w of worktrees) for (const a of w.agents ?? []) {
+    const msg = a.lastAssistantMessage ?? '', over = a.state === 'working' && (a.workingMode === 'monitoring' || a.mainAgent?.state === 'done'); // Orca says working, but the agent has stopped and only a background job is running
+    agents.push({
+      id: a.paneKey, terminal: a.address ?? null, session: a.orcaSessionId ?? null, workspaceId: w.worktreeId, path: w.path, repo: w.repo,
+      workspace: w.displayName, branch: (w.branch ?? '').replace('refs/heads/', ''), type: a.agentType,
+      title: a.conversationName ?? null, state: a.state, monitoring: over,
+      tool: a.toolName ?? null, toolInput: typeof a.toolInput === 'string' ? a.toolInput.slice(0, 200) : null,
+      since: over ? a.mainAgent?.stateStartedAt ?? a.stateStartedAt : a.stateStartedAt, unread: !!a.activity?.unread, live: !!a.hasLivePty, message: msg,
+      question: a.state === 'working' && !over ? null : trailingQuestion(msg), prompt: (a.prompt ?? '').slice(0, 400),
+      helpers: (a.children ?? []).length,
+      pr: w.linkedPR ? { number: w.linkedPR.number, state: w.linkedPR.state, checks: w.linkedPR.checksStatus, url: w.linkedPR.url } : null,
+    });
+  }
+  return agents;
+}
+// Where a new worker can go: every project Orca knows, with the workspaces it already has.
+async function list() { if (Date.now() - listedAt < 60000) return; listedAt = Date.now(); try { const [r, a] = await Promise.all([orca('repo', 'list'), orca('agent', 'installed')]); repos = r.repos; types = a.agents; } catch { listedAt = Date.now() - 50000; } }
+const office = () => ({ projects: repos.map((r) => ({ id: r.id, repo: r.displayName, git: r.kind === 'git', spaces: spaces.filter((w) => w.repoId === r.id && !w.isArchived).map((w) => ({ id: w.worktreeId, name: w.displayName, agents: w.agents?.length ?? 0 })) })), types: types.map(({ id, name, default: d }) => ({ id, name, default: d })) });
+const config = () => rooms.merge(settings()); // the settings, plus what was designed or changed in the page
+const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
+function push(force) {
+  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: threads.note(a), about: threads.about(a) })), error: state.error, problem: problem(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
+  if (!force && body === lastSent) return;
+  lastSent = body;
+  for (const c of clients) c.write(`data: ${body}\n\n`);
+}
+let polling = false;
+async function poll() {
+  if (polling) return; polling = true;
+  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); }
+  catch (e) { state.error = String(e.message).slice(0, 300); }
+  polling = false; try { rooms.meet(projects(), settings()); push(); } catch (e) { console.error('config error:', e.message); }
+}
+setInterval(() => clients.size && poll(), POLL_MS);
+
+const known = (terminal) => state.agents.find((a) => a.terminal && a.terminal === terminal);
+const actions = {
+  async screen({ terminal }) { const t = (await orca('terminal', 'read', '--terminal', terminal, '--screen')).terminal; return { lines: t.tail ?? [], draft: t.draft, status: t.status }; }, // text typed but not sent comes apart from the screen lines
+  async send({ terminal, text }) {
+    if (typeof text !== 'string' || !text.trim() || text.length > 20000) throw new Error('Nothing to send');
+    await orca('terminal', 'send', '--terminal', terminal, `--text=${text}`, '--enter'); threads.mark(known(terminal), 'replied'); return { sent: true };
+  },
+  async key({ terminal, key }) {
+    const seq = { 1: '1', 2: '2', 3: '3', 4: '4', enter: '\r', esc: '\x1b', up: '\x1b[A', down: '\x1b[B' }[key];
+    if (!seq) throw new Error('Unknown key');
+    await orca('terminal', 'send', '--terminal', terminal, `--text=${seq}`); return { sent: true };
+  },
+  // The conversation from the agent's own transcript: readable, unlike a terminal's scrollback.
+  async talk({ terminal }) { const a = known(terminal); if (!a.session) throw new Error('Orca has no transcript for this agent'); const r = await orca('agent', 'read', a.session, '--limit', '100'); return { entries: r.entries ?? [], limited: !!r.limited }; },
+  // Raw keys, for menus and prompts. Nothing is added, so Enter is only pressed when you press it.
+  async type({ terminal, text }) { if (typeof text !== 'string' || !text || text.length > 20000) throw new Error('Nothing to type'); await orca('terminal', 'send', '--terminal', terminal, `--text=${text}`); return { sent: true }; },
+  // Starts a real agent, in a new workspace or an existing one, without switching Orca's view.
+  hire: (b) => hires.start(b, office(), orcaIn(180000), () => push()),
+  // Clear ends the conversation and keeps the worker; leave closes the worker's terminal and keeps the workspace.
+  clear: ({ terminal, force }) => leaving.clear(known(terminal), force === true),
+  unclear: ({ terminal }) => leaving.unclear(known(terminal)),
+  leave: ({ terminal, force, ch }) => leaving.leave(known(terminal), force === true, ch, threads.about(known(terminal))),
+  rehire: (b) => leaving.rehire(b, office(), orcaIn(180000), () => state.agents, () => push()),
+  room: (b) => rooms.set(b, projects(), settings().logos),
+  async open({ terminal }) { await orca('terminal', 'switch', '--terminal', terminal); return { opened: true }; },
+  // Opened, done, later or re-sorted. Opening a thread here also clears its unread dot in Orca.
+  async mark({ terminal, what, until, need }) {
+    const a = known(terminal); threads.mark(a, what, { until, need });
+    // Orca's dot covers a whole workspace, so leave it while a neighbour is still unread.
+    if (what === 'seen' && a.unread && !state.agents.some((b) => b.id !== a.id && b.workspaceId === a.workspaceId && b.unread)) { await orca('worktree', 'set', '--worktree', `id:${a.workspaceId}`, '--read'); a.unread = false; }
+    return { ok: true };
+  },
+};
+
+// Pasted pictures are kept as files, so any agent can open them by path. The type comes from the bytes, not from what the page says.
+function picture(b) {
+  const head = b.toString('latin1', 0, 12), ext = head.startsWith('\x89PNG\r\n\x1a\n') ? 'png' : head.startsWith('\xff\xd8\xff') ? 'jpg' : head.startsWith('GIF8') ? 'gif' : head.startsWith('RIFF') && head.endsWith('WEBP') ? 'webp' : null;
+  if (!ext) throw new Error('that is not a picture agents can open. Use PNG, JPG, GIF or WebP.');
+  const dir = path.resolve(DATA, 'pictures'), name = randomBytes(3).toString('hex'), file = path.join(dir, `${new Date().toISOString().slice(0, 10)}-${name}.${ext}`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, b, { flag: 'wx' }); return { name, path: file };
+}
+const bytes = async (req, max, why) => { const parts = []; let size = 0; for await (const c of req) { size += c.length; if (size > max) throw new Error(why); parts.push(c); } return Buffer.concat(parts); };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf' };
+const same = (t) => typeof t === 'string' && t.length === TOKEN.length && timingSafeEqual(Buffer.from(t), Buffer.from(TOKEN));
+const server = http.createServer(async (req, res) => {
+  const reply = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', ...(req.method === 'POST' && !req.complete ? { Connection: 'close' } : {}) }); // refused before it was all read: that connection can't be used again
+    res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+  const hosts = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
+  if (!hosts.includes(req.headers.host)) return reply(403, { error: 'Local use only' });
+  if (req.headers.origin && !hosts.some((h) => req.headers.origin === `http://${h}`)) return reply(403, { error: 'Wrong origin' });
+  const url = new URL(req.url, 'http://localhost');
+
+  if (url.pathname === '/api/events') {
+    if (!same(url.searchParams.get('token'))) return reply(401, { error: 'Reload the page' });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+    clients.add(res); req.on('close', () => clients.delete(res));
+    push(true); poll(); return;
+  }
+  if (url.pathname === '/api/voice') {
+    if (req.method !== 'POST' || !same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
+    try {
+      const sound = await bytes(req, 25e6, 'Recording is too long');
+      const names = [...new Set(state.agents.flatMap((a) => [a.workspace, config().rooms[a.repo]?.label ?? a.repo]))];
+      return reply(200, await transcribe(sound, names, { live: url.searchParams.has('live'), from: Number(url.searchParams.get('from')) || 0 }));
+    } catch (e) { return reply(500, { error: String(e.message).slice(0, 300) }); }
+  }
+  if (url.pathname === '/api/picture') {
+    if (req.method !== 'POST' || !same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
+    try { return reply(200, picture(await bytes(req, 20e6, 'it is over 20 MB'))); } catch (e) { return reply(500, { error: String(e.message).slice(0, 300) }); }
+  }
+  if (url.pathname.startsWith('/api/')) {
+    const act = Object.hasOwn(actions, url.pathname.slice(5)) && actions[url.pathname.slice(5)];
+    if (req.method !== 'POST' || !act) return reply(404, { error: 'Not found' });
+    if (!same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
+    try {
+      let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1e5) throw new Error('Too large'); }
+      const input = JSON.parse(raw);
+      if (![actions.hire, actions.rehire, actions.room].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
+      const out = await act(input); if (act === actions.mark || act === actions.room) push(); else if (act !== actions.screen && act !== actions.talk) setTimeout(poll, 400);
+      return reply(200, out);
+    } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
+  }
+  if (url.pathname === '/office.config.json') return reply(200, config());
+  const base = url.pathname.startsWith('/concepts/') ? path.join(ROOT, 'art') : path.join(ROOT, 'public');
+  const file = path.normalize(path.join(base, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
+  if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return reply(404, 'Not found', 'text/plain');
+  let body = fs.readFileSync(file);
+  if (file.endsWith('index.html')) body = body.toString().replace('__TOKEN__', TOKEN).replace('__SYSTEM__', process.platform);
+  reply(200, body, TYPES[path.extname(file)] ?? 'application/octet-stream');
+});
+server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. If the tower is already running, open http://localhost:${PORT}. Otherwise choose another port with PORT.` : e.message); process.exit(1); });
+server.listen(PORT, '127.0.0.1', () => console.log(`Office open at http://localhost:${PORT}  (demo: /?demo=1, concepts: /concepts.html)`));

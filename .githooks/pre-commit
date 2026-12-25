@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stops a commit that would share something private. Turn on with: npm run guard
+exec node tools/guard.mjs
