@@ -136,6 +136,7 @@ The top floor is yours, because that is where things get decided. Agents who nee
 - **Quiet floors fold** to a strip with the name and whoever is asleep. Quiet means nobody working, nothing waiting for you, nothing finished in the last hour and nobody walking there. It opens when something happens, when someone is dropped on it, or when you click it. One floor at a time stays open by hand. Projects keep their order, so nothing jumps around.
 - **The penthouse stays in view** while the rest scrolls, and still takes clicks and drags.
 - **Desks are for open work.** Whoever is in the staff room keeps no desk, so the others close up. Their project keeps its floor, folded if nobody else is there, and its sign says how many are in the staff room.
+- **Another look for the whole tower.** A folder with pictures and colors, in the private folder or in the project, chosen in the panel. It changes the building, the penthouse, the kitchen, the staff room, furniture, people and the city; floors keep their project's color. Whatever a pack leaves out stays as in the original, and nothing in it is ever run. See [packs.md](packs.md).
 - **Later:** separate buildings for work, clients and personal, once there are 20 or more active projects.
 
 ## One project. **Built**

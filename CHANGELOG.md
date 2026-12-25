@@ -1,7 +1,8 @@
 # What is new
 
-## Since 1.0.0
+## Next
 
+- Looks for the whole tower: a folder with pictures and colors that you drop in and choose in the panel. How to make one is in `docs/packs.md`.
 - Web addresses in the conversation are links. They open in a new tab.
 
 ## 1.0.0

@@ -1,5 +1,6 @@
 {
   "title": "The Tower",
+  "look": "",
   "animations": "system",
   "floors": "auto",
   "openOrca": true,

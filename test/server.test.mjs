@@ -115,6 +115,13 @@ test('a workspace has its own look, for when one project fills the tower', async
   assert.equal((await post('room', { repo: room, look: { label: 'My idea', theme: 'studio' } })).status, 200); assert.equal((await post('room', { repo: 'room:made up', look: { label: 'x' } })).status, 500);
   assert.equal((await state((x) => x.config.spaces[room].label)).config.spaces[room].theme, 'studio'); assert.equal((await post('room', { repo: room, look: null })).status, 200); assert.ok(await state((x) => !x.config.spaces[room].label));
 });
+test('a look dropped in your folder can be chosen, and only with the key', async () => {
+  const at = path.join(DIR, 'packs', 'mine'), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), get = (p, t) => fetch(`${URL_}/packs/${p}`, { headers: { 'X-Office-Token': t } });
+  fs.mkdirSync(at, { recursive: true }); fs.writeFileSync(path.join(at, 'desk.png'), png); fs.writeFileSync(path.join(at, 'pack.json'), '{"name":"Mine","colors":{"brass":"#aabbcc"}}');
+  assert.deepEqual((await state((x) => x.config.packs.length)).config.packs[0], { id: 'mine', name: 'Mine', by: '', colors: { brass: '#aabbcc' }, files: ['desk'], mine: true });
+  const r = await get('mine/desk.png', token); assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'image/png']); assert.ok(png.equals(Buffer.from(await r.arrayBuffer()))); assert.equal((await get('mine/desk.png', '')).status, 404); assert.equal((await get('mine/pack.json', token)).status, 404); assert.equal((await get('mine/desk.png/x', token)).status, 404);
+  assert.deepEqual((await (await fetch(`${URL_}/office.config.json`)).json()).packs, []); fs.writeFileSync(path.join(at, 'pack.json'), '{ oops'); assert.match((await state((x) => x.problem)).problem, /mine.*mistake/); fs.rmSync(path.join(DIR, 'packs'), { recursive: true }); await state((x) => !x.problem && !x.config.packs.length);
+});
 test('never serves private files', async () => {
   for (const p of ['/private/settings.json', '/../private/settings.json', '/%2e%2e/private/settings.json', '/..%5cprivate%5csettings.json', '/concepts/../../private/settings.json', '/server.mjs', '/private/key', '/../private/key']) assert.equal((await raw(p)).code, 404, p);
 });

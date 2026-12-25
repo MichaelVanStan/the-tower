@@ -1,6 +1,7 @@
 // Shared drawing: sprites, shirt colours, speech bubbles and the pointer. World units are art pixels.
 import { emblem } from './logos.js';
 import { THEMES, design, hash } from './themes.js';
+import { dress } from './pack.js';
 export { hash };
 // Movement follows the computer's own setting, unless `animations` in the settings says always or never.
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,14 +29,18 @@ export class Office {
     new ResizeObserver(() => this.layout()).observe(canvas.parentElement);
   }
   async load() {
-    this.map = await (await fetch('art/atlas.json')).json();
-    this.img = new Image(); this.img.src = 'art/atlas.png'; this.sky = new Image(); this.sky.src = 'art/skyline.png'; await Promise.all([this.img.decode(), this.sky.decode()]); await document.fonts.load('16px VT323');
-    // Where the chest is on each person, for the emblem on their shirt.
-    const cv = document.createElement('canvas'); cv.width = this.img.width; cv.height = this.img.height; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(this.img, 0, 0);
-    this.chest = Array.from({ length: 12 }, (_, i) => { const [x, y, w, h] = this.map[`p${i}.front`], d = g.getImageData(x, y, w, h).data; let top = h, l = w, r = 0; for (let j = 0; j < h; j++) { const on = []; for (let k = 0; k < w; k++) { const o = (j * w + k) * 4; if (d[o + 3] && d[o] > 60 && d[o + 2] > 45 && d[o + 1] < Math.min(d[o], d[o + 2]) * .3) on.push(k); } if (on.length > 3) { top = Math.min(top, j); l = Math.min(l, on[0]); r = Math.max(r, on.at(-1)); } } return { x: Math.round((l + r) / 2), y: top }; });
+    await this.wear(null); await document.fonts.load('16px VT323');
     let last = performance.now();
     const tick = (now) => { requestAnimationFrame(tick); if (now - last < 40 && !this.due) return; this.due = false; const dt = Math.min(.1, (now - last) / 1000); last = now; this.move(dt); if (!this.covered()) this.draw(now / 1000); };
     requestAnimationFrame(tick);
+  }
+  // Puts on another look, or with null the one it comes with. Says false if another was chosen meanwhile.
+  async wear(pack, token) {
+    const turn = this.wears = (this.wears ?? 0) + 1, d = await dress(pack, token); if (turn !== this.wears) return false; Object.assign(this, d); this.tints.clear();
+    // Where the chest is on each person, for the emblem on their shirt.
+    const cv = document.createElement('canvas'); cv.width = this.img.width; cv.height = this.img.height; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(this.img, 0, 0);
+    this.chest = Array.from({ length: 12 }, (_, i) => { const [x, y, w, h] = this.map[`p${i}.front`], d = g.getImageData(x, y, w, h).data; let top = h, l = w, r = 0; for (let j = 0; j < h; j++) { const on = []; for (let k = 0; k < w; k++) { const o = (j * w + k) * 4; if (d[o + 3] && d[o] > 60 && d[o + 2] > 45 && d[o + 1] < Math.min(d[o], d[o + 2]) * .3) on.push(k); } if (on.length > 3) { top = Math.min(top, j); l = Math.min(l, on[0]); r = Math.max(r, on.at(-1)); } } return top === h ? { x: w >> 1, y: Math.round(h * .56) } : { x: Math.round((l + r) / 2), y: top }; }); // no such shirt in this look: about the middle
+    this.geo &&= 'another look'; this.layout?.(); return true;
   }
   tint(hex) { // recolour the key-magenta shirts
     if (this.tints.has(hex)) return this.tints.get(hex);
