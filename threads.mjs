@@ -7,8 +7,8 @@ import { triage, pickOut, brief, NEEDS } from './triage.mjs';
 
 const sigOf = (a) => a.state === 'blocked' || a.state === 'waiting' ? `stop:${a.since}` : createHash('sha1').update(a.message).digest('hex').slice(0, 16);
 export class ThreadStore {
-  constructor(dir, onChange, look = pickOut) {
-    this.file = path.join(dir, 'threads.json'); this.log = path.join(dir, 'corrections.jsonl'); this.onChange = onChange; this.busy = false; this.retryAt = 0; this.look = look; this.looking = false; this.lookAt = 0;
+  constructor(dir, onChange, look = pickOut, onLost = () => {}) {
+    this.file = path.join(dir, 'threads.json'); this.log = path.join(dir, 'corrections.jsonl'); this.onChange = onChange; this.busy = false; this.retryAt = 0; this.look = look; this.onLost = onLost; this.looking = false; this.lookAt = 0;
     fs.mkdirSync(dir, { recursive: true }); this.map = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {};
     this.fresh = !fs.existsSync(this.file); // first ever run: threads were read before we kept track
   }
@@ -24,13 +24,16 @@ export class ThreadStore {
     let changed = false; const now = Date.now();
     for (const a of agents) { const twin = !this.map[a.id] && a.session && Object.values(this.map).find((n) => n.session === a.session); if (twin) { this.map[a.id] = { ...twin }; changed = true; }
       if (!this.has(a)) continue; let n = this.note(a);
-      if (!n) { const stopped = a.state !== 'done' && !a.monitoring;
+      if (!n) { const stopped = a.state !== 'done' && !a.monitoring; this.lost(a);
         n = this.map[a.id] = { sig: sigOf(a), need: stopped ? 'decide' : null, headline: stopped ? 'Stopped mid-task and waiting for your answer' : null, replies: [], urgent: false, by: stopped ? 'rule' : null, at: now, about: this.about(a), session: a.session, seenAt: a.unread || stopped || a.monitoring ? null : this.fresh ? a.since : now, seenBefore: this.fresh && !a.unread && !stopped }; changed = true; }
       else if (!n.seenAt && !n.hold && !a.unread && a.state === 'done') { n.seenAt = now; changed = true; } // read in Orca
       if (!n.session && a.session) { n.session = a.session; changed = true; } }
     for (const [id, n] of Object.entries(this.map)) if (now - n.at > 60 * 864e5 && !agents.some((a) => a.id === id)) { delete this.map[id]; changed = true; }
     this.fresh = false; if (changed) this.save(); this.sort(agents); this.pick(agents);
   }
+  // Set aside for a reason ("see if the import finished"), and then the agent said something new, or was let go: the reason
+  // still counts, so it goes on as a reminder of its own.
+  lost(a) { const n = this.map[a.id]; if (n?.laterUntil > Date.now() && n.laterFor && !n.doneAt) { this.onLost(a, { text: n.laterFor, until: n.laterUntil, about: n.about }); n.laterUntil = n.laterFor = null; this.save(); } }
   async sort(agents) {
     if (this.busy || Date.now() < this.retryAt) return; const todo = agents.filter((a) => { const n = this.note(a); return n && (!n.need || n.by === 'fallback' || (n.about == null && a.message)); }).slice(0, 18); if (!todo.length) return;
     this.busy = true; const sigs = todo.map(sigOf);
@@ -45,16 +48,16 @@ export class ThreadStore {
   async pick(agents) {
     if (this.looking || Date.now() < this.lookAt) return; const rank = (a) => Math.max(0, NEEDS.indexOf(this.note(a).need)), todo = agents.filter((a) => a.message && this.note(a) && !this.note(a).wants).sort((a, b) => rank(a) - rank(b)).slice(0, 6); if (!todo.length) return;
     this.looking = true; const put = (a, sig, got) => { const n = this.map[a.id]; if (n?.sig === sig) Object.assign(n, got); }, long = todo.filter((a) => { if (brief(a.message)) put(a, sigOf(a), { wants: [], points: [] }); return !brief(a.message); }), sigs = long.map(sigOf);
-    const part = async (from) => { const some = long.slice(from, from + 2), { items } = await this.look(some); some.forEach((a, k) => { const i = items.find((x) => x.id === k); put(a, sigs[from + k], { wants: i?.wants ?? [], points: i?.points ?? [] }); }); this.save(); this.onChange(); };
+    const part = async (from) => { const some = long.slice(from, from + 2), { items } = await this.look(some); some.forEach((a, k) => { const i = items.find((x) => x.id === k); put(a, sigs[from + k], { wants: i?.wants ?? [], points: i?.points ?? [], when: i?.when ?? null }); }); this.save(); this.onChange(); };
     const all = await Promise.allSettled([0, 2, 4].filter((from) => from < long.length).map(part)), bad = all.find((r) => r.status === 'rejected'); if (bad) { console.error('Could not pick out the questions:', bad.reason.message); this.lookAt = Date.now() + 60000; }
     this.looking = false; if (!long.length) { this.save(); this.onChange(); }
   }
-  mark(a, what, { until, need } = {}) {
+  mark(a, what, { until, need, why } = {}) {
     const n = this.note(a); if (!n) return; const now = Date.now();
     if (what === 'seen') { n.seenAt ??= now; n.hold = false; } else if (what === 'unseen') { n.seenAt = n.doneAt = n.repliedAt = null; n.seenBefore = false; n.hold = true; } // hold: you marked it, so Orca's dot does not count
     else if (what === 'done') { n.doneAt = now; n.seenAt ??= now; n.laterUntil = null; } else if (what === 'replied') { n.repliedAt = now; n.seenAt ??= now; }
-    else if (what === 'reopen') { n.doneAt = n.laterUntil = n.repliedAt = null; }
-    else if (what === 'later' && Number.isFinite(until)) { n.laterUntil = until; n.doneAt = null; n.seenAt ??= now; }
+    else if (what === 'reopen') { n.doneAt = n.laterUntil = n.laterFor = n.repliedAt = null; }
+    else if (what === 'later' && Number.isFinite(until)) { n.laterUntil = until; n.laterFor = typeof why === 'string' && why.trim() ? why.trim().slice(0, 300) : null; n.doneAt = null; n.repliedAt = null; n.seenAt ??= now; }
     else if (what === 'sort' && NEEDS.includes(need)) { fs.appendFileSync(this.log, JSON.stringify({ at: now, was: n.need, now: need, headline: n.headline, message: a.message }) + '\n'); n.need = need; n.by = 'you'; }
     else throw new Error('Unknown action'); this.save();
   }

@@ -49,15 +49,15 @@ The side panel and the board on the penthouse wall show the same thing in the sa
 
 | Section | What is in it |
 |---|---|
-| Important | The agent can't go on without you, something is time-sensitive, or it is the time you asked to be reminded |
-| Upcoming | Your own to-dos, and threads you set aside, with the time they come back |
+| Important | Reminders whose time has come, then agents that can't go on without you, and anything time-sensitive |
+| Upcoming | Your own to-dos, then threads you set aside and reminders, with the time they come back |
 | To read | Finished, and worth knowing |
 | Parking lot | What you will act on later, with no set time. In the panel and below the street, not on the board |
 | Working now | Running at this moment |
 
 Within Important and Upcoming, fixed rules decide the order: time-sensitive first; then today's before anything open for more than a day, so old items don't bury new ones; then needs input, needs an answer, to do; then starred projects; then whichever has waited longest. N opens the first one.
 
-On the wall, each note is one thread, shown by its project's emblem. A red dot means you have not opened it. Click a note to open it.
+On the wall, each note is one thread, shown by its project's emblem. A red dot means you have not opened it. Click a note to open it. A clock is a reminder.
 
 What a thread wants is shown on the board and inside that thread's own window, never in another thread's window.
 
@@ -68,9 +68,19 @@ These are two separate marks:
 - **Read.** "New" and bold text mean you have not opened it. Tags look the same either way. Opening it in Orca counts too. "Mark not opened" puts it back.
 - **Done.** A decision or to-do stays in line after you read it, until you reply, press Done, set it aside or park it. A report settles as soon as you open it.
 
-## Follow-ups. **Partly built**
+## Follow-ups. **Built**
 
-**Built:** Later (in an hour, tonight, tomorrow) works on any finished thread, including reports. When the time comes, the agent goes back up to the penthouse and the thread moves to Important. Done can be undone.
+**Later.** In an hour, tonight, tomorrow, or a time you type ("Monday 3 pm, to check the draft"). It works on any finished thread, including reports. When the time comes, the agent goes back up to the penthouse and the thread moves to Important, with your reason if you gave one. Done can be undone.
+
+**Dates found for you.** "The import runs tonight at 9" adds a button to the thread: come back at 9:15. It is only a suggestion, shown with the words it comes from. A time that is vague, over, or not in the message is left out.
+
+**Reminders.** "Remind me Monday to check the draft", typed or spoken.
+
+- **In a reply:** a finished thread is set aside until then. If the agent is still working, the reminder waits beside the thread. The agent gets nothing, and the button says "Remind me" instead of "Send" so you can see that. One click sends the words to the agent after all.
+- **In the card for a new worker:** nobody starts. The reminder stands by itself, or belongs to the project you picked.
+- **Where it is.** Upcoming until its time, then on top of Important, with a small clock on the wall board. Done ticks it off; Tomorrow asks again at 9.
+- **Nothing gets lost.** If the agent says something new or is let go before the time, your reason stays as a reminder.
+- **Limit:** once only. "Every Monday" is not understood, and the button stays "Send".
 
 **The parking lot. Built.** Later needs a time. Often there is none: you have read it, and will act on it some day. Park is for that.
 
@@ -81,10 +91,15 @@ These are two separate marks:
 - **Nothing gets lost.** What you parked is kept apart from the thread, so it stays when the agent says something new, is cleared or is let go. If the thread is gone, someone new can take it on.
 - **It leaves the lot** when you answer it, press Done or set a time for it. Done can be undone.
 
-**Proposed next, in this order:**
+## Alerts. **Built**
 
-1. **Dates found for you.** "The import runs tonight at 9" suggests coming back at 9:15.
-2. **Spoken reminders.** "Remind me Monday to check the draft."
+A message from your computer when someone starts to need you while you are looking at something else. Off until you press Alerts in the panel, because the browser has to ask you first.
+
+- **What is told.** You choose: everyone who needs you and reminders (the default), only what can't wait, also what is there to read, or nothing. With or without a sound. Do Not Disturb on your computer holds them back.
+- **Never a pile.** One alert at a time. If more comes in before you look, it becomes "3 things need you". It goes away when you come back to the tower or the thread is handled.
+- **Never old news.** What was there when the page opened, and what you saw in the tower, is not told. While you look at the tower, nothing pops up.
+- **Every project counts,** also when the tower shows only one. A click opens the thread.
+- **Limit:** the tower has to be open in a browser tab. Alerts on your phone are not possible yet.
 
 ## Floors, lights and hiding. **Built**
 
@@ -215,5 +230,5 @@ The shared code names nobody's projects. Your settings, logos, thread notes, par
 
 ## Order of work
 
-1. **Next:** alerts.
-2. **Later:** theme packs, agents outside Orca, dates found for you, spoken commands, sorting tuned from your corrections.
+1. **Next:** spoken commands.
+2. **Later:** theme packs, agents outside Orca, alerts on your phone, sorting tuned from your corrections.
