@@ -20,6 +20,7 @@ import { Moving } from './moving.mjs';
 import { sumUp } from './triage.mjs';
 import { lastAsks, trailingQuestion } from './asked.mjs';
 import { Pictures } from './pictures.mjs';
+import { Packs } from './packs.mjs';
 import { transcribe } from './voice/voice.mjs';
 import { EXPECT } from './public/spoken.js';
 
@@ -28,7 +29,7 @@ const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 2500;
 const orca = orcaIn(20000);
 
-const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undefined, (a, r) => lot.remind(r, a)), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
+const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undefined, (a, r) => lot.remind(r, a)), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), packs = new Packs(path.join(ROOT, 'public', 'packs'), path.join(DATA, 'packs')), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0;
 const clients = new Set();
 let lastSent = '';
@@ -54,11 +55,11 @@ function normalise(worktrees) {
 // Where a new worker can go: every project Orca knows, with the workspaces it already has.
 async function list() { if (Date.now() - listedAt < 60000) return; listedAt = Date.now(); try { const [r, a] = await Promise.all([orca('repo', 'list'), orca('agent', 'installed')]); repos = r.repos; types = a.agents; } catch { listedAt = Date.now() - 50000; } }
 const office = () => ({ projects: repos.map((r) => ({ id: r.id, repo: r.displayName, git: r.kind === 'git', spaces: spaces.filter((w) => w.repoId === r.id && !w.isArchived).map((w) => ({ id: w.worktreeId, name: w.displayName, main: !!w.isMainWorktree, agents: w.agents?.length ?? 0 })) })), types: types.map(({ id, name, default: d }) => ({ id, name, default: d })), ideas: { repo: ideas.name(repos, settings()), folder: ideas.folder(settings()) } });
-const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: nooks.merge({ rooms: {} }).rooms }); // the settings, plus what was designed or changed in the page
+const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: nooks.merge({ rooms: {} }).rooms, packs: packs.list() }); // the settings, plus what was designed or changed in the page
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
 const noted = (a) => { const n = threads.note(a); return n && { ...n, parkedAt: lot.since(a, n.sig) }; };
 function push(force) {
-  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a), off: leaving.isOff(a) })), lot: lot.open, error: state.error, problem: problem() ?? setAside(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
+  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a), off: leaving.isOff(a) })), lot: lot.open, error: state.error, config: config(), problem: problem() ?? packs.problem ?? setAside(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
   if (!force && body === lastSent) return;
   lastSent = body;
   for (const c of clients) c.write(`data: ${body}\n\n`);
@@ -182,7 +183,8 @@ async function answer(req, res) {
       return reply(200, out);
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
   }
-  if (url.pathname === '/office.config.json') return reply(200, same(req.headers['x-office-token']) ? config() : defaults()); // without the key, only what everyone has
+  if (url.pathname === '/office.config.json') return reply(200, same(req.headers['x-office-token']) ? config() : { ...defaults(), packs: packs.list().filter((p) => !p.mine) }); // without the key, only what everyone has
+  if (at.startsWith('/packs/')) { const [, , id, name, more] = at.split('/'), b = more === undefined && packs.file(id, name ?? '', same(req.headers['x-office-token'])); return b ? reply(200, b, 'image/png') : reply(404, 'Not found', 'text/plain'); }
   const base = path.join(ROOT, 'public'), file = path.normalize(path.join(base, at === '/' ? 'index.html' : at));
   if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return reply(404, 'Not found', 'text/plain');
   let body = fs.readFileSync(file);

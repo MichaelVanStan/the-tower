@@ -58,6 +58,7 @@ The tower picks this by itself. To look at one of several projects this way, cho
 | To change | Look in |
 |---|---|
 | Furniture sets, and which words in a name choose them | `public/themes.js` |
+| The look of the whole tower | A folder with pictures and colors in `private/packs/`, see [docs/packs.md](docs/packs.md) |
 | Shirt logos | `private/logos.json` for yours, `public/logos.js` for everyone's |
 | People, furniture and rooms as pictures | `public/art/atlas.png`, and `atlas.json` for where each one is. They were cut from larger pictures, 24 MB in all, which are not in this repository. `tools/` can make new ones |
 | What counts as urgent, to do or to read | `triage.mjs` |
@@ -134,6 +135,7 @@ In a thread, tap ` to talk, and tap it again to stop. Ctrl+` tells the tower wha
       "rooms": { "my-project": { "label": "My Project", "color": "#2f9e63", "theme": "lab", "star": true } }
     }
 
+- `look`: the folder name of a look for the whole tower, see [docs/packs.md](docs/packs.md). The choice in the panel wins.
 - `animations`: `system` (follow the computer's own setting), `always` or `never`. `foldQuietFloors`: `false` keeps every floor open.
 - `floors`: `auto`, `projects` or `threads`, as explained above. `openOrca`: `false` leaves Orca closed when the tower starts with your computer.
 - `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `staffRoomHolds`: how many the staff room has room for. `sleepAfterHours`: when they fall asleep.
@@ -152,7 +154,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `threads.mjs`, `triage.mjs`: what each thread needs, its questions and key points, and what you did about it.
 - `lot.mjs`, `public/lot.js`: the parking lot and reminders, on disk and what goes in and out of them.
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
-- `rooms.mjs`: gives new projects their look, once, and keeps your changes. `ideas.mjs`: the folder for ideas. `moving.mjs`: what a new worker gets when an idea moves to a floor.
+- `rooms.mjs`: gives new projects their look, once, and keeps your changes. `packs.mjs`: finds the looks for the whole tower, and `public/pack.js` puts one on. `ideas.mjs`: the folder for ideas. `moving.mjs`: what a new worker gets when an idea moves to a floor.
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
 - `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `spoken.js` knows the commands you can say, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.

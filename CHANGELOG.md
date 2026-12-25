@@ -1,5 +1,9 @@
 # What is new
 
+## Next
+
+- Looks for the whole tower: a folder with pictures and colors that you drop in and choose in the panel. How to make one is in `docs/packs.md`.
+
 ## 1.0.0
 
 The first version meant for everyone.
