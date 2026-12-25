@@ -1,5 +1,9 @@
 # What is new
 
+## Since 1.0.0
+
+- Web addresses in the conversation are links. They open in a new tab.
+
 ## 1.0.0
 
 The first version meant for everyone.
