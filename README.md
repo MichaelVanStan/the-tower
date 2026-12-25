@@ -2,11 +2,15 @@
 
 A pixel-art view of every coding agent you run in [Orca](https://github.com/stablyai/orca). Each project is a floor, and agents who need you line up in your penthouse, next to a board of what is important, upcoming and to read. Only have one project? Then each idea gets a room of its own.
 
-![The tower: a floor for each project, and the agents who need you in the penthouse](docs/pictures/tower.png)
+![The tower at work: three agents finish, take the elevator and line up in the penthouse](docs/pictures/tower.gif)
 
 Click someone to read what they did, answer, or type in their terminal. Orca stays the engine; this page reads its state and sends your replies.
 
-![A thread: your last message on top, the key points, and each question with its answers above the reply box](docs/pictures/thread.png)
+![Opening a thread: make room for the terminal, press an answer to each question, add a few words, and send](docs/pictures/chat.gif)
+
+Drag a free agent to a floor to hire them. Drop someone outside the building to take them off their project, and they parachute down and walk back in, free for new work.
+
+<img src="docs/pictures/hire.gif" width="60%" alt="A free agent is dropped on a floor, gets a task and sits down at a new desk"> <img src="docs/pictures/parachute.gif" width="38%" alt="Someone is dropped outside, opens a parachute, lands and takes the elevator to the kitchen">
 
 ## Start
 
@@ -148,7 +152,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
 - `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
-- `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions.
+- `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions. `node tools/film.mjs` films the demo again for the moving pictures above, after a change to how things look (needs Chrome and ffmpeg).
 - `npm test` runs the tests against a stand-in for Orca, so it never touches your agents.
 
 ## Why it works this way
