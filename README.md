@@ -32,7 +32,9 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 
 ## Use
 
-W new worker, N next, O reopen the last thread, Escape snap back, F full screen, T conversation or terminal, D done, L later, R reply, M manage workers, tap ` to talk and tap it again to stop. Drag someone to the street door to let them go, or outside the building to clear their thread. Click the terminal to type in it; Escape still snaps back, and "Send Esc to agent" passes one on. Paste a picture, or press Alt+V (Option+V on a Mac), in a reply, a new worker's task or the terminal.
+W new worker, N next, O reopen the last thread, Escape snap back, F full screen, T conversation or terminal, D done, L later, R reply, M manage workers, tap ` to talk and tap it again to stop. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back. Click the terminal to type in it; Escape still snaps back, and "Send Esc to agent" passes one on. Paste a picture, or press Alt+V (Option+V on a Mac), in a reply, a new worker's task or the terminal.
+
+**Who is where.** The penthouse has everyone who needs you, for as long as it takes. Desks have whoever is working, or has something for you to read. The staff room has project staff with nothing open for an hour; send one a message and they go back to a desk. The kitchen has everyone without a project: loose threads at the tables, and free agents to drag to a floor.
 
 **Floors** are automatic. A project Orca knows gets a floor when its first thread starts, with a name, color and furniture picked from its name. Change them with the three dots on its sign, or the Floors button. A floor where nothing is going on folds to a strip; click it to open or fold it. When the tower is taller than the window, the penthouse stays in view.
 
@@ -47,8 +49,9 @@ W new worker, N next, O reopen the last thread, Escape snap back, F full screen,
     }
 
 - `animations`: `system` (follow the computer's own setting), `always` or `never`. `foldQuietFloors`: `false` keeps every floor open.
-- `sleepAfterHours`, `packAwayAfterDays`, `packAwayOpenAfterDays`, `ownFloorFromThreads`: when lights go off, when floors are packed away, and how many threads get a floor of their own.
-- `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `bench`: who waits to be hired, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.
+- `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `sleepAfterHours`: when they fall asleep.
+- `packAwayAfterDays`, and `packAwayOpenAfterDays` for something unread or set aside: when quiet threads are packed away. Someone who needs you never is. `ownFloorFromThreads`: how many desks make a floor of its own.
+- `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `bench`: the free agents the kitchen always has, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.
 - `kitchen.projects`: projects for loose threads, which get no floor.
 - `rooms`, per project: `label`, `short` (for tight spots), `color`, `logo` (a name from `public/logos.js` or your `logos.json`; without one it is the first letter), `theme` (a furniture set from `public/themes.js`) or your own `floor` and `wall` lists, `star` (goes first), `keep` (never packed away).
 
@@ -61,7 +64,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `threads.mjs`, `triage.mjs`: what each thread needs and what you did about it.
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
 - `rooms.mjs`: gives new projects their look, once, and keeps your changes.
-- `public/`: `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
+- `public/`: `where.js` decides where each person waits, `bench.js` keeps the free agents, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
 - `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions.
 - `npm test` runs the tests against a stand-in for Orca, so it never touches your agents.

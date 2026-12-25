@@ -2,6 +2,7 @@
   "title": "The Tower",
   "animations": "system",
   "foldQuietFloors": true,
+  "staffRoomAfterHours": 1,
   "sleepAfterHours": 12,
   "packAwayAfterDays": 3,
   "packAwayOpenAfterDays": 7,

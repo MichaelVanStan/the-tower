@@ -81,18 +81,18 @@ These are two separate marks:
 
 - Three or more threads get their own floor. Smaller projects share one, two to a floor.
 - Lights go off when nobody on that floor is working and nothing there needs you.
-- After 3 quiet days a thread is packed away and its empty floor disappears. If it still has something open, that takes 7 days.
+- After 3 quiet days a thread is packed away and its empty floor disappears. If something is still unread or set aside, that takes 7 days. Someone who needs you is never packed away: they stay in the penthouse until you answer, press Done or set it aside.
 - A background job alone does not keep the lights on.
 - Packed-away threads stay listed with a count of open items, and return as soon as there is activity.
 - `"keep": true` on a project stops it from being packed away. `"star": true` moves it up the line.
 
 ## Adding a worker. **Built**
 
-Three people in grey wait by the street door in the staff room. They belong to no project, and nothing runs or costs anything until you hire one.
+Free agents, in plain shirts, wait in the kitchen. They belong to no project, and nothing runs or costs anything until you hire one. There are always at least three.
 
 1. Drag one onto a floor, click one, press the + on a floor's sign, or press W.
 2. A card asks what they should work on, which agent to use, and where: a new workspace with its own branch, or one that is already there.
-3. Start work creates the workspace and agent in Orca. The desks move over, the new person sits down, and someone else takes their place on the bench.
+3. Start work creates the workspace and agent in Orca. The desks move over, the new person sits down, and someone new comes in from the street if that leaves fewer than three.
 
 You can leave the task empty. They sit at the new desk and wait for your first message.
 
@@ -110,25 +110,30 @@ The top floor is yours, because that is where things get decided. Agents who nee
 - **Your own look.** The three dots on a sign, or the Floors button: name, color, furniture, logo, star, never pack away, or no floor. Changes show in the tower while you choose.
 - **Quiet floors fold** to a strip with the name and whoever is asleep. Quiet means nobody working, nothing waiting for you, nothing finished in the last hour and nobody walking there. It opens when something happens, when someone is dropped on it, or when you click it. One floor at a time stays open by hand. Projects keep their order, so nothing jumps around.
 - **The penthouse stays in view** while the rest scrolls, and still takes clicks and drags.
-- **Free workers keep no desk.** They are in the staff room, so a project with only free workers has no floor.
+- **Desks are for open work.** Whoever is in the staff room keeps no desk, so the others close up. Their project keeps its floor, folded if nobody else is there, and its sign says how many are in the staff room.
 - **Later:** separate buildings for work, clients and personal, once there are 20 or more active projects.
 
 ## The kitchen. **Partly built**
 
-**Built:** the kitchen is for loose threads and ideas that belong to no project. They sit at its tables. It shares a floor while it is quiet, and gets a whole floor once it has more than four threads.
+**Built:** the kitchen is for everyone without a project. Loose threads and ideas sit at its tables. Free agents stand by the counter, ready to be hired. It has its own floor just above the staff room, and never folds.
+
+- Someone taken off a project joins the free agents and keeps their face, also after a reload. The kitchen holds eight; after that, whoever waited longest leaves.
+- Drag a free agent to a floor to hire them, or to the street door to send them away.
+
+**Proposed next:** a quick thread. Click a free agent, type or say something, and they sit down at a table and start, with no project to choose. If it turns into real work, move it to a floor.
 
 ## The staff room. **Built**
 
-The ground floor, with the street door. Cleared workers wait here for new work, on the couch, at the ping-pong table, the arcade machine, the treadmill or the coffee bar. Everyone keeps their place until they get work. New people to hire stand by the door. A narrow window shows less furniture.
+The ground floor, with the street door. It is for people who are on a project and have nothing open: nothing you need to answer, read or come back to, no background job, and no activity for an hour. They keep their shirt and their conversation. Send one a message and they go back to a desk. Cleared workers wait here too.
 
-**Proposed next:** a "New quick thread" button. Type or say something and an agent sits down at the table. If it turns into real work, move it to a floor.
+They pass the time on the couch, at the ping-pong table, the arcade machine, the treadmill or the coffee bar, and everyone keeps their place until they get work. A narrow window shows less furniture.
 
 ## Clearing and letting go. **Built**
 
 - **Done** ticks off what a thread wants from you. The conversation stays.
-- **Clear** ends the conversation and keeps the worker, who goes to the staff room, free for new work. Undo brings the conversation back.
+- **Clear** ends the conversation and keeps the worker on the project. They wait in the staff room for new work. Undo brings the conversation back.
 - **Let go** closes the worker's session. They leave by the street door. The workspace, its files and its branch stay in Orca. You can also drag someone to the door.
-- **Drag someone outside the building** to clear them: they parachute to the street and go into the staff room. A note says so before you let go, and Undo works as for Clear. Anyone who can't be cleared lands and walks back to their desk.
+- **Drag someone outside the building** to take them off their project. They parachute down in a plain shirt and walk to the kitchen as a free agent, and their desk goes. An agent can't move between projects, because its session runs inside one workspace, so this closes the session just as Let go does. Undo sends the same person back with their conversation. If you are asked first and do nothing, they walk back to their desk.
 - **Manage workers (M)** lists everyone, quietest first, to let go or clear several at once. "Let go earlier" there brings people back with their conversation.
 
 These act at once because they can be undone. The tower asks first when someone is working, has a background job running, or could not be brought back. Chats can only be closed in Orca.

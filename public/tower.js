@@ -1,10 +1,12 @@
 // The tower: your penthouse on top, where agents who need you line up beside the priority board; one
-// floor per project (small projects share one); a kitchen for loose threads that belong to no project;
-// and the staff room on the ground floor, where free workers pass the time and new ones wait by the street door.
-// A floor where nothing is going on folds to a strip with its name and whoever is asleep. People who change floor share one elevator (lift.js).
+// floor per project (small projects share one); the kitchen for whoever has no project: loose threads at its tables, and
+// free agents (bench.js) ready to be hired; and the staff room on the ground floor, where project staff with nothing open pass
+// the time. A floor where nothing is going on folds to a strip with its name and whoever is asleep there. People who change floor share one elevator (lift.js).
 import { Office, still, hash, toolIcon } from './office.js';
 import { Lift } from './lift.js';
-const SLAB = 12, SIGN = 12, FH = 88, SHAFT = 64, CAR = 58, PITCH = 74, TOP = 22, GROUND = 16, MAXDESKS = 6, WALK = 62, STEP = 4, BOARD = 142, STRIP = 38, RAIL = 6; // STEP: pixels walked per frame, so feet do not slide
+import { Bench } from './bench.js';
+import { inKitchen } from './where.js';
+const SLAB = 12, SIGN = 12, FH = 88, SHAFT = 64, CAR = 58, PITCH = 74, TOP = 22, GROUND = 16, MAXDESKS = 6, WALK = 62, STEP = 4, BOARD = 142, STRIP = 38, RAIL = 6, STAND = 30; // STEP: pixels walked per frame, so feet do not slide
 const oldest = (a, b) => (a.hired?.at ?? 0) - (b.hired?.at ?? 0) || a.id.localeCompare(b.id); // new hires take the next desk along
 const EXTRA = { plus: ['.......', '...#...', '...#...', '.#####.', '...#...', '...#...', '.......'] };
 // What people hold up when they want something from you. Words, because icons had to be guessed.
@@ -12,52 +14,52 @@ const SIGNS = { blocked: ['Input', '#ef5b4c', '#fff'], decide: ['Answer', '#f2b6
 export const COLUMNS = [['now', 'Important'], ['next', 'Upcoming'], ['read', 'To read']];
 
 export class Tower extends Office {
-  kitchenHas(repo) { return !repo || (this.config.kitchen?.projects ?? []).includes(repo); }
+  kitchenHas(repo) { return inKitchen(repo, this.config); }
   // Is anything going on with this person? `stirring` is about where they are: a floor stays open until everyone has sat down.
   up(v) { return v.lit || v.fresh || v.kind === 'starting' || v.kind === 'free' || (v.kind === 'watching' && v.age < 36e5); }
   stirring(v) { const a = this.actors.get(v.id); return !!a && (!a.rest || !!a.carried || !!a.hold || !!a.air || (v.place === 'desk' && a.goal?.zone !== 'desk')); }
   visited() { const on = new Set(); for (const a of this.actors.values()) if (a.hold || (!a.rest && !a.carried && !a.air && a.stage !== 'in')) for (const k of this.rows?.[a.hold?.f ?? a.f] ?? []) on.add(k.slice(0, k.lastIndexOf('#'))); return on; }
   toggle(repo) { const row = this.rows?.findIndex((r) => r.some((k) => k.startsWith(`${repo}#`))) ?? -1; if (row < 0) return; this.opened = this.folded(row) ? repo : null; this.layout(); }
   folded(i) { return this.tall?.[i] === STRIP; } slab(i) { return this.folded(i) ? RAIL : SLAB; } ceil(i) { return this.bases[i] + this.slab(i) - this.tall[i]; }
-  opened = null; outside = () => ({ ok: false, hint: '' }); lift = new Lift(); leavers = new Map(); bench = []; turn = 0; rows = null; over = null;
-  update(views, config) { // the bench: people without a project, ready to be hired
-    this.config = config; const want = config.bench ?? ['claude', 'claude', 'codex']; if (this.bench.map((t) => t.type).join() !== want.join()) this.bench = want.map((type, i) => this.temp(type, i, 0));
-    super.update(views.filter((v) => !this.leavers.has(v.id)), config);
-  }
-  temp(type, i, gen) { return { id: `temp:${i}:${gen}`, type, bench: i, gen, place: 'bench', kind: 'temp', repo: '', helpers: 0 }; }
+  opened = null; outside = () => ({ ok: false, hint: '' }); lift = new Lift(); leavers = new Map(); pool = new Bench(); away = new Map(); turn = 0; rows = null; over = null;
+  get bench() { return this.pool.people; }
+  update(views, config) { this.config = config; this.pool.need(config.bench ?? ['claude', 'claude', 'codex']); super.update(views.filter((v) => !this.leavers.has(v.id)), config); }
   canDrag(id, x, y) { const a = this.actors.get(id); if (a?.air) return false; if (id?.startsWith?.('temp:')) return true; return !!a && a.v.kind !== 'starting' && !this.leavers.has(id) && Math.abs(x - a.x) < 14 && y < a.y + 3 && y > a.y - 54; }
   // Let go: they ride down and walk out of the street door. `stay` calls them back.
   leave(id) { const a = this.actors.get(id); if (!a) return; a.hold = null; this.leavers.set(id, { ...a.v, kind: 'leaving', place: 'door', board: null }); this.views = this.views.filter((v) => v.id !== id); this.layout(); }
   stay(id) { this.leavers.delete(id); this.release(id); }
-  // Someone leaves the bench (or a placeholder becomes a real agent): same person, new name.
-  adopt(from, to, ch) { const a = this.actors.get(from), i = this.bench.findIndex((t) => t.id === from); if (a) { this.actors.delete(from); a.hold = null; a.ch = ch ?? a.ch; this.actors.set(to, a); } if (i >= 0) this.bench[i] = this.temp(this.bench[i].type, i, this.bench[i].gen + 1); }
+  // A free agent is hired (or a placeholder becomes a real agent): same person, new name.
+  adopt(from, to, ch) { const a = this.actors.get(from); if (a) { this.actors.delete(from); a.hold = null; a.bound = 0; a.ch = ch ?? a.ch; this.actors.set(to, a); } this.pool.take(from); }
+  // Off their project: the same person without its shirt, carrying on from where they are (often still in the air). Returns their new name.
+  free(v) { const a = this.actors.get(v.id), p = this.pool.add(v.type, a?.ch); this.adopt(v.id, p.id); const out = this.pool.crowded(); if (out) this.leavers.set(out.id, { ...out, place: 'door' }); return p.id; }
+  dismiss(id) { const p = this.pool.take(id), a = this.actors.get(id); if (!p) return; if (a) a.hold = null; this.leavers.set(id, { ...p, place: 'door' }); this.layout(); }
   release(id) { const a = this.actors.get(id); if (a) { a.hold = null; a.bound = 0; this.assign(); } }
   layout() {
     const box = this.c.parentElement, cw = box.clientWidth, ch = box.clientHeight; if (!cw || !ch || !this.config.rooms) return;
-    const by = new Map(); for (const v of [...this.views].sort(oldest)) if (v.place !== 'lounge') by.set(v.repo, [...(by.get(v.repo) ?? []), v]); // free workers are in the staff room and keep no desk
+    const by = new Map(), away = this.away = new Map(); for (const v of [...this.views].sort(oldest)) { if (!by.has(v.repo)) by.set(v.repo, []); if (v.place === 'lounge') away.set(v.repo, (away.get(v.repo) ?? 0) + 1); else by.get(v.repo).push(v); } // whoever is in the staff room keeps no desk, but their project keeps its floor
     const own = this.config.ownFloorFromThreads ?? 3, floors = [], small = [], loose = [], seen = this.visited(), wait = []; this.pend = [];
     const unit = (repo, part) => { const up = part.some((v) => this.up(v)), move = seen.has(repo) || part.some((v) => this.stirring(v)), held = this.opened === repo; if (up && held) this.opened = null; if (move && !up && !held) wait.push({ repo, part }); return { repo, k: 0, part, open: up || move || held || this.config.foldQuietFloors === false, held: held && !up }; };
     for (const [repo, vs] of by) if (this.kitchenHas(repo)) loose.push(...vs);
     for (const repo of new Set([...Object.keys(this.config.rooms), ...by.keys()])) { const vs = by.get(repo); if (!vs || this.kitchenHas(repo)) continue; const u = unit(repo, vs), max = u.open ? MAXDESKS : 14;
-      if (vs.length >= own) for (let i = 0; i < vs.length; i += max) floors.push(Object.assign([{ ...u, k: i, part: vs.slice(i, i + max) }], { wide: true })); else small.push(u); }
-    const kitchen = unit('~kitchen', loose), big = loose.length > 4; if (!big) small.push(kitchen); while (small.length) floors.push(small.splice(0, 2)); if (big) floors.push(Object.assign([kitchen], { wide: true })); // it shares a floor while it is quiet
+      if (vs.length && vs.length >= own) for (let i = 0; i < vs.length; i += max) floors.push(Object.assign([{ ...u, k: i, part: vs.slice(i, i + max) }], { wide: true })); else small.push(u); }
+    while (small.length) floors.push(small.splice(0, 2)); floors.push(Object.assign([{ repo: '~kitchen', k: 0, part: loose, open: true }], { wide: true })); // the kitchen is always open, just above the staff room
     this.pend = wait; const strip = (f) => f.every((u) => !u.open), tall = this.tall = [FH, ...floors.map((f) => (strip(f) ? STRIP : FH)), FH];
     const n = floors.length + 2, units = TOP + tall.reduce((a, b) => a + b, 0) + GROUND, spare = floors.some(strip) && !this.opened ? FH - STRIP : 0; // room to open one floor without everything changing size
     const s = Math.max(1.2, Math.min(2.4, ch / (units + spare), cw / (SHAFT + 500 + 40))), H = Math.ceil(Math.max(units, ch / s)), W = Math.floor(cw / s), looks = floors.map((f) => f.map((u) => { const r = this.roomOf(u.repo); return u.repo === '~kitchen' ? u.repo : [u.repo, u.part.length, r.color, r.label, r.star, r.logo, r.floor, r.wall]; }));
     const geo = JSON.stringify([W, H, s, tall, looks, loose.length, this.bench.length]), changed = geo !== this.geo; if (changed && this.geo && this.bg && !still.matches && this.c.width) { const o = document.createElement('canvas'); o.width = this.c.width; o.height = this.c.height; o.getContext('2d').drawImage(this.c, 0, 0); this.ghost = { c: o, t: performance.now() }; } // the old view fades into the new one
     Object.assign(this, { s, H, W }); const px = `${Math.round(H * s)}px`; if (this.c.style.height !== px) this.c.style.height = px;
-    this.w.width = W; this.w.height = H; const dpr = devicePixelRatio || 1; this.c.width = Math.round(W * s * dpr); this.c.height = Math.round(H * s * dpr); this.c.style.width = `${Math.round(W * s)}px`;
+    const dpr = devicePixelRatio || 1; for (const [c, w, h] of [[this.w, W, H], [this.c, Math.round(W * s * dpr), Math.round(H * s * dpr)]]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.due = true; } // setting a size wipes the picture, so only when it changes, and then draw at once this.c.style.width = `${Math.round(W * s)}px`;
     const IW = this.IW = Math.min(620, W - SHAFT - 44), x0 = this.x0 = Math.round((W - SHAFT - IW) / 2), was = this.in0, in0 = this.in0 = x0 + SHAFT; this.liftX = x0 + SHAFT / 2 - 1;
     this.G = H - GROUND; this.bases = []; let y = this.G; for (let i = n - 1; i >= 0; i--) { this.bases[i] = y - this.slab(i); y -= tall[i]; } this.top0 = y; const base = (i) => this.bases[i];
     const before = this.spots ?? new Map(); this.spots = new Map(); this.suites = []; this.vacant = null;
     const bunks = (x, w, fi, part, row) => { const p = Math.min(26, (w - Math.min(150, w * .42) - 44) / Math.max(1, part.length)); part.forEach((v, i) => this.spots.set(v.id, { x: x + w - 42 - (part.length - i - .5) * p - 15, y: base(fi), fi, w: p, row, strip: true })); };
-    floors.forEach((f, k0) => { const fi = k0 + 1, wide = !!f.wide, flat = strip(f), w = wide ? IW : Math.floor(IW / 2); f.forEach((u, k) => { const x = in0 + k * w, own = k ? IW - w : w; if (u.repo === '~kitchen') { this.kitchen = { x, w: own, fi, strip: flat, held: u.held, part: u.part }; if (flat) bunks(x, own, fi, loose, u.repo); return; }
+    floors.forEach((f, k0) => { const fi = k0 + 1, wide = !!f.wide, flat = strip(f), w = wide ? IW : Math.floor(IW / 2); f.forEach((u, k) => { const x = in0 + k * w, own = k ? IW - w : w; if (u.repo === '~kitchen') { this.kitchen = { x, w: own, fi }; return; }
       const room = this.roomOf(u.repo), pitch = wide ? Math.max(PITCH, Math.min(104, Math.floor((w - 170) / u.part.length))) : PITCH, left = Math.max(6, Math.min(58, w - u.part.length * pitch - 58)); this.suites.push({ ...room, ...u, x, w: own, fi, pitch, strip: flat, desksAt: x + left });
       if (flat) bunks(x, own, fi, u.part, u.repo); else u.part.forEach((v, i) => this.spots.set(v.id, { x: x + left + i * pitch, y: base(fi), fi, w: pitch, row: u.repo })); });
       if (!wide && f.length === 1) this.vacant = { x: in0 + w, w: IW - w, fi, strip: flat }; });
     this.pf = 0; this.gf = n - 1; this.kf = this.kitchen.fi; this.boardAt = IW > 400 ? in0 + IW - BOARD - 8 : null; this.bossX = (this.boardAt ?? in0 + IW) - 52;
-    { const k = this.kitchen; this.tables = Math.max(1, Math.min(k.w > 400 ? 6 : 2, Math.ceil(loose.length / 2))); this.tableGap = Math.min(104, (k.w - 104) / Math.max(1, this.tables - 1)); this.tableX = (i) => Math.round(k.x + k.w - 54 - i * this.tableGap); } this.furnish();
-    if (!this.kitchen.strip) loose.forEach((v, i) => { const t = Math.min(this.tables - 1, i >> 1), side = i % 2; this.spots.set(v.id, { x: this.tableX(t) + (side ? 34 : -34) - 15, y: base(this.kf), fi: this.kf, table: true, flip: !!side }); });
+    { const k = this.kitchen, wide = 102 + this.bench.length * STAND + (Math.ceil(loose.length / 2) - 1) * 90; this.stand = k.x + (156 + wide <= k.w ? 156 : 58); const room = k.w - 102 - this.standAt(this.bench.length) + k.x; this.tables = Math.max(1, Math.min(1 + Math.floor(room / 90), Math.ceil(loose.length / 2))); this.tableGap = Math.min(104, room / Math.max(1, this.tables - 1)); this.tableX = (i) => Math.round(k.x + k.w - 54 - i * this.tableGap); } this.furnish(); // free agents stand past the counter, or in front of it when tables need the room; tables fill up from the right
+    loose.forEach((v, i) => { const t = Math.min(this.tables - 1, i >> 1), side = i % 2; this.spots.set(v.id, { x: this.tableX(t) + (side ? 34 : -34) - 15, y: base(this.kf), fi: this.kf, table: true, flip: !!side }); });
     for (const [id, p] of this.spots) { const o = before.get(id); p.sx = o && o.fi === p.fi && o.row === p.row && was === in0 && !o.strip === !p.strip ? o.sx : p.x; } // desks slide over to make room
     const rows = [['penthouse'], ...floors.map((f) => f.map((u) => `${u.repo}#${u.k}`)), ['staff']];
     if (changed) { const old = this.rows, now = (f) => { const i = rows.findIndex((r) => r.some((k) => old?.[f]?.includes(k))); return i >= 0 ? i : Math.max(0, Math.min(n - 1, f + n - (old?.length ?? n))); }, x = (v) => Math.max(in0 + 8, Math.min(in0 + IW - 8, v + in0 - (was ?? in0)));
@@ -65,12 +67,13 @@ export class Tower extends Office {
       if (this.lift.pos !== null) this.lift.pos = Math.max(0, Math.min(n - 1, this.lift.pos + n - (old?.length ?? n))); this.geo = geo; this.bg = null; }
     this.rows = rows; this.assign();
   }
+  standAt(i) { return this.stand + i * STAND; } // where free agents wait in the kitchen
   // The staff room: as much furniture as fits, most fun first, each piece with places to use it.
   furnish() {
     const all = [ // left to right; `rank` says what stays when there is little room
       { n: 'coffeebar', w: 62, rank: 2, seats: [{ x: 52, act: 'coffee' }] }, { n: 'couch', w: 88, rank: 0, seats: [{ x: 19, act: 'game' }, { x: 44, act: 'phone' }, { x: 69, act: 'nap' }] }, { n: 'arcade', w: 38, rank: 3, seats: [{ x: 16, act: 'arcade' }] },
-      { n: 'pingpong', w: 112, rank: 1, seats: [{ x: 12, act: 'pingL' }, { x: 100, act: 'pingR' }] }, { n: 'treadmill', w: 59, rank: 5, seats: [{ x: 23, act: 'run', up: 8 }] }, { n: 'armchair', w: 56, rank: 4, seats: [{ x: 35, act: 'read' }] }];
-    const from = this.in0 + 26, room = this.IW - 26 - 34 - this.bench.length * 28 - 8, pick = []; let used = 0; for (const o of [...all].sort((a, b) => a.rank - b.rank)) if (used + o.w + 5 <= room) { pick.push(o); used += o.w + 5; }
+      { n: 'pingpong', w: 112, rank: 1, seats: [{ x: 12, act: 'pingL' }, { x: 100, act: 'pingR' }] }, { n: 'treadmill', w: 59, rank: 5, seats: [{ x: 23, act: 'run', up: 8 }] }, { n: 'armchair', w: 56, rank: 4, seats: [{ x: 35, act: 'read' }] }, { n: 'vending', w: 46, rank: 6, seats: [] }];
+    const from = this.in0 + 26, room = this.IW - 26 - 34 - 8, pick = []; let used = 0; for (const o of [...all].sort((a, b) => a.rank - b.rank)) if (used + o.w + 5 <= room) { pick.push(o); used += o.w + 5; }
     const gap = pick.length ? Math.min(26, (room - used) / pick.length + 5) : 0; let x = from; this.stuff = all.filter((o) => pick.includes(o)).map((o) => { const at = Math.round(x); x += o.w + gap; return { ...o, x: at }; });
     this.seats = new Map(this.stuff.flatMap((o) => o.seats.map((q, i) => [`${o.n}${i}`, { ...q, x: o.x + q.x }]))); this.sat ??= new Map();
   }
@@ -83,21 +86,21 @@ export class Tower extends Office {
   target(v) {
     const seat = this.spots.get(v.id), hold = this.actors.get(v.id)?.hold; if (hold) return { ...hold, zone: 'placed', face: 'front' };
     if (v.place === 'door') return { x: this.in0 + this.IW - 13, f: this.gf, zone: 'door', face: 'front' };
+    if (this.actors.get(v.id)?.bound > Date.now()) return { x: this.standAt(this.bench.length), f: this.kf, zone: 'bench', face: 'front' }; // on the way to the kitchen while their session is being closed
+    if (v.place === 'bench') return { x: this.standAt(this.bench.indexOf(v)), f: this.kf, zone: 'bench', face: 'front', act: hash(v.id) % 3 ? undefined : 'coffee' };
     if (v.place === 'queue') { const from = this.bossX - 66, gap = this.gap, room = Math.max(1, Math.floor((from - this.in0 - 14) / gap)); return { x: from - (v.queue % room) * gap - Math.floor(v.queue / room) * 12, f: this.pf, zone: 'penthouse', face: 'front' }; }
-    const me = this.actors.get(v.id), bound = (o) => o && o.bound > Date.now(); if (me && v.place === 'lounge') me.bound = 0; // bound: on the way to the staff room while their thread is being cleared
-    if (v.place === 'bench') return { x: this.in0 + this.IW - 40 - (this.bench.length - 1 - v.bench) * 28, f: this.gf, zone: 'staff', face: 'front' };
-    if (v.place === 'lounge' || bound(me)) return { ...this.staffSpot(v), f: this.gf, zone: 'staff', face: 'front' };
+    if (v.place === 'lounge') return { ...this.staffSpot(v), f: this.gf, zone: 'staff', face: 'front' };
     return { x: seat.x + 15, f: seat.fi, zone: 'desk', face: 'seat' };
   }
   assign() {
     this.gap = Math.max(29, Math.min(60, (this.bossX - 66 - this.in0 - 14) / Math.max(1, this.views.filter((v) => v.place === 'queue').length))); // people in line spread out while there is room
     const all = [...this.views, ...this.bench, ...this.leavers.values()], live = new Set(all.map((v) => v.id)); for (const id of this.actors.keys()) if (!live.has(id)) this.actors.delete(id);
-    for (const id of this.sat?.keys() ?? []) if (!all.some((v) => v.id === id && (v.place === 'lounge' || this.actors.get(id)?.bound > Date.now()))) this.sat.delete(id);
+    for (const id of this.sat?.keys() ?? []) if (!all.some((v) => v.id === id && v.place === 'lounge')) this.sat.delete(id);
     const used = Array(12).fill(0); for (const a of this.actors.values()) used[a.ch]++;
     for (const v of all.sort(oldest)) { let a = this.actors.get(v.id); const t = this.target(v), fresh = !a;
-      if (!a) { let ch = v.hired?.ch ?? 11; if (v.type === 'claude' && v.hired?.ch == null) { const h = hash(v.workspaceId ?? v.id), mates = [...this.actors.values()].filter((o) => o.repo === v.repo); let best = 1e9; for (let i = 0; i < 11; i++) { const k = (h + i) % 11, score = used[k] + 3 * mates.filter((o) => o.ch === k).length; if (score < best) { best = score; ch = k; } } } used[ch]++;
+      if (!a) { let ch = v.hired?.ch ?? v.ch ?? 11; if (v.type === 'claude' && (v.hired?.ch ?? v.ch) == null) { const h = hash(v.workspaceId ?? v.id), mates = [...this.actors.values()].filter((o) => o.repo === v.repo); let best = 1e9; for (let i = 0; i < 11; i++) { const k = (h + i) % 11, score = used[k] + 3 * mates.filter((o) => o.ch === k).length; if (score < best) { best = score; ch = k; } } } used[ch]++; if (v.kind === 'temp') v.ch = ch;
         a = { ch, x: t.x, f: t.f, stage: null, rest: false }; this.actors.set(v.id, a); }
-      const key = `${t.f},${t.x}`, enters = fresh && v.gen > 0; if (enters) Object.assign(a, { f: this.gf, x: this.in0 + this.IW - 14 }); // the next person on the bench comes in from the street
+      const key = `${t.f},${t.x}`, enters = fresh && v.enters; if (enters) Object.assign(a, { f: this.gf, x: this.in0 + this.IW - 14 }); // the next free agent comes in from the street
       if (a.key !== key && !a.carried && !a.air) { if (still.matches || (fresh && !enters) || (a.key === undefined && a.rest && a.goal.zone === t.zone) || (a.rest && a.goal.zone === 'desk' && t.zone === 'desk')) Object.assign(a, { f: t.f, x: t.x, stage: null, rest: true, face: t.face }); else a.rest = false; a.key = key; }
       a.goal = t; a.v = v; a.repo = v.repo; a.y ??= this.bases[a.f]; }
   }
@@ -146,10 +149,10 @@ export class Tower extends Office {
     return inside(this.kitchen) ? { f, x, at: this.kitchen.x, w: this.kitchen.w, top, h, repo: '~kitchen', label: 'the kitchen' } : null;
   }
   doorAt(x, y) { const b = this.bases[this.gf], at = this.in0 + this.IW - 46; return y > b - FH + SLAB && x > at && x < this.in0 + this.IW + 20 ? { f: this.gf, x, at, w: 46, top: b - FH + SLAB, h: FH - SLAB, door: true } : null; }
-  drag(id, x, y, clientY) { const a = this.actors.get(id); if (!a) return; Object.assign(a, { carried: true, rest: false, stage: null, hold: null, x, y: y + 26, face: 'front' }); this.held = a.v.kind === 'temp' ? null : id; this.over = this.outAt(x) ?? (this.held ? this.doorAt(x, y) : this.spotAt(x, y)); const b = this.c.parentElement, r = b.getBoundingClientRect(); this.nudge = clientY < r.top + 50 ? -14 : clientY > r.bottom - 50 ? 14 : 0; }
+  drag(id, x, y, clientY) { const a = this.actors.get(id); if (!a) return; Object.assign(a, { carried: true, rest: false, stage: null, hold: null, x, y: y + 26, face: 'front' }); this.held = a.v.kind === 'temp' ? null : id; this.over = this.outAt(x) ?? this.doorAt(x, y) ?? (this.held ? null : this.spotAt(x, y)); const b = this.c.parentElement, r = b.getBoundingClientRect(); this.nudge = clientY < r.top + 50 ? -14 : clientY > r.bottom - 50 ? 14 : 0; }
   drop(id, cancel) {
     const a = this.actors.get(id), o = cancel ? null : this.over; this.over = this.held = null; this.nudge = 0; if (!a) return null; a.carried = false; a.falls = true; a.key = undefined;
-    if (o?.out) { a.bound = this.outside(a.v).ok ? Date.now() + 15000 : 0; a.falls = false; a.f = this.gf; if (!still.matches) { a.air = { p: 'fall', t: 0, v: 0, open: 0, side: o.side, x: a.x }; this.beside(a); } this.assign(); return o; }
+    if (o?.out) { a.bound = this.outside(a.v).ok ? Date.now() + 30000 : 0; a.falls = false; a.f = this.gf; if (!still.matches) { a.air = { p: 'fall', t: 0, v: 0, open: 0, side: o.side, x: a.x }; this.beside(a); } this.assign(); return o; }
     a.f = this.bases.reduce((b, y, i) => Math.abs(y - a.y) < Math.abs(this.bases[b] - a.y) ? i : b, 0); a.x = Math.max(this.in0 + 12, Math.min(this.in0 + this.IW - 12, a.x)); if (o) a.hold = { f: o.f, x: Math.max(o.at + 14, Math.min(o.at + o.w - 14, a.x)) }; if (o && this.folded(o.f)) this.layout(); else this.assign(); return o;
   }
   static() { // everything that does not move, drawn once per layout
@@ -164,12 +167,11 @@ export class Tower extends Office {
     const flat = (r, color, logo) => { const y = this.ceil(r.fi), h = this.bases[r.fi] - y; this.rect(this.shade(color, .3), r.x, y, r.w, h); for (let x = r.x + 14; x < r.x + r.w - 4; x += 28) this.rect(this.shade(color, .26), x, y, 2, h); this.rect(this.shade(color, .62), r.x, y, r.w, 1); this.rect(this.shade(color, .85), r.x, y, 4, h); if (logo) g.drawImage(logo, r.x + 8, y + Math.round(h / 2) - 5); if (r.x > in0) this.rect('#17141c', r.x - 2, y, 4, h); };
     for (const u of this.suites) { if (u.strip) { flat(u, u.color, this.logo(u.repo)); continue; } const b = this.bases[u.fi], y = shell(u.x, u.w, b, u.color, this.shade(u.color, .5)); for (let x = u.x + 14; x < u.x + u.w - 4; x += 28) this.rect(this.shade(u.color, .45), x, y, 2, FH - SLAB - SIGN); this.rect(this.shade(u.color, .34), u.x, b - 5, u.w, 5); g.drawImage(this.logo(u.repo), u.x + 3, y - SIGN); this.decorate(u, b, y); if (u.x > in0) this.rect('#17141c', u.x - 2, y - SIGN, 4, FH - SLAB); }
     if (this.vacant?.strip) flat(this.vacant, '#4a4553'); else if (this.vacant) { const v = this.vacant, b = this.bases[v.fi], y = shell(v.x, v.w, b, '#4a4553', '#231f2b'); for (let x = v.x + 14; x < v.x + v.w - 4; x += 28) this.rect('#1e1a25', x, y, 2, FH - SLAB - SIGN); this.rect('#17141c', v.x - 2, y - SIGN, 4, FH - SLAB); this.spr('t.salesign', v.x + v.w / 2, b); this.rect('rgba(9,7,26,.45)', v.x + 2, y, v.w - 2, FH - SLAB - SIGN); }
-    if (this.kitchen.strip) flat(this.kitchen, '#4fa39a'); else { const { x: kx, w: kw } = this.kitchen, b = this.bases[this.kf], y = shell(kx, kw, b, '#4fa39a', '#c9dcd2'); for (let j = 0; j < 5; j++) for (let x = kx + (j % 2) * 8; x < kx + kw - 7; x += 16) this.rect('#b4cbc0', x, y + j * 8, 8, 8); this.rect('#8a5f3c', kx, b - 5, kw, 5);
+    { const { x: kx, w: kw } = this.kitchen, b = this.bases[this.kf], y = shell(kx, kw, b, '#4fa39a', '#c9dcd2'); for (let j = 0; j < 5; j++) for (let x = kx + (j % 2) * 8; x < kx + kw - 7; x += 16) this.rect('#b4cbc0', x, y + j * 8, 8, 8); this.rect('#8a5f3c', kx, b - 5, kw, 5);
       const end = this.tableX(this.tables - 1) - 56; for (let x = kx + 130; x < kx + kw - 36; x += 124) this.spr('window', x, b - 25); if (kx + 36 < end) this.spr('t.fridge', kx + 22, b); if (kx + 108 < end) this.spr('t.counter', kx + 72, b); if (kx + 124 < end) this.spr('t.plant', Math.min(end - 14, kx + 126), b); if (kx > in0) this.rect('#17141c', kx - 2, y - SIGN, 4, FH - SLAB); }
     { const b = this.bases[this.gf], y = shell(in0, IW, b, '#b9643a', '#57404d'), h = FH - SLAB - SIGN; for (let x = in0; x < in0 + IW; x += 12) this.rect('#523b48', x, y, 6, h); this.rect('#3d2c37', in0, b - 24, IW, 24); this.rect('#6e5260', in0, b - 25, IW, 1); this.rect('#8a5f3c', in0, b - 5, IW, 5); this.rect('#a3744b', in0, b - 5, IW, 1);
       g.save(); g.beginPath(); g.rect(in0, y, IW, h); g.clip(); for (let x = in0 + 42; x < in0 + IW + 40; x += this.map['t.festoon'][2] - 2) this.spr('t.festoon', x, y + this.map['t.festoon'][3]); g.restore();
       const mid = (n) => { const o = this.stuff.find((q) => q.n === n); return o && o.x + o.w / 2; }; if (mid('couch')) this.spr('t.notices', mid('couch'), b - 38); if (mid('pingpong')) this.spr('t.darts', mid('pingpong'), b - 33);
-      const wait = in0 + IW - 40 - (this.bench.length - 1) * 14; if (this.bench.length) this.spr('t.vending', wait, b);
       for (const o of this.stuff) { if (o.n === 'armchair') this.spr('t.floorlamp', o.x + 8, b); this.spr(`t.${o.n}`, o.n === 'armchair' ? o.x + 35 : o.x + (o.n === 'coffeebar' ? 29 : o.w / 2), b); } }
     this.rect('#2b2030', in0 + IW - 22, this.bases[this.gf] - 48, 20, 43); this.rect('#7fb0c9', in0 + IW - 20, this.bases[this.gf] - 46, 16, 41); this.rect('#a9d0e2', in0 + IW - 18, this.bases[this.gf] - 44, 4, 37); this.rect('#d8b45a', in0 + IW - 8, this.bases[this.gf] - 26, 2, 6); // street door
     this.penthouse(shell, (y) => view(y - 345 * k)); // the city as seen from up here
@@ -200,10 +202,10 @@ export class Tower extends Office {
     u.part.forEach((_, k) => { const n = wall[k % (wall.length || 1)]; if (n && (k < wall.length || k % 3 === 0)) { const [, , ww, hh] = this.map[`t.${n}`]; if (hh < 34) this.spr(`t.${n}`, u.desksAt + k * u.pitch + PITCH - 12 - Math.max(0, ww / 2 - 14), y + 3 + hh); } });
   }
   zs(x, y, t, ph) { const { g } = this; g.fillStyle = '#d9d3f5'; for (let i = 0; i < 2; i++) { const q = still.matches ? i * .5 : (t * .3 + ph + i * .5) % 1, z = 3 + i, X = Math.round(x + q * 7), Y = Math.round(y - q * 13); g.fillRect(X, Y, z, 1); g.fillRect(X, Y + z - 1, z, 1); for (let k = 1; k < z - 1; k++) g.fillRect(X + z - 1 - k, Y + k, 1, 1); } }
-  // What free workers do with themselves. Made from the poses everyone already has: sitting is standing with shorter legs.
+  // What people in the staff room do with themselves. Made from the poses everyone already has: sitting is standing with shorter legs.
   unwind(v, a, img, n, ph, t) {
     const { g } = this, { act, up = 0 } = a.goal, go = still.matches ? 0 : t, x = Math.round(a.x), y = Math.round(a.y - up), k = this.chest[a.ch], [sx, sy, w, h] = this.map[`${n}front`], L = Math.round(x - w / 2); this.ring(v.id, a);
-    const shirt = (top) => g.drawImage(this.logo(v.repo), L + k.x - 5, top + k.y + 1), back = (f) => this.spr(n + f, x, y, { img }), side = (i, flip) => this.spr(`${n}walk${i}`, x, y, { img, flip });
+    const shirt = (top) => v.kind !== 'temp' && g.drawImage(this.logo(v.repo), L + k.x - 5, top + k.y + 1), back = (f) => this.spr(n + f, x, y, { img }), side = (i, flip) => this.spr(`${n}walk${i}`, x, y, { img, flip });
     const sit = () => { const top = y - h + 6, keep = h - 11; g.drawImage(img, sx, sy, w, keep, L, top, w, keep); g.drawImage(img, sx, sy + keep + 6, w, 5, L, top + keep, w, 5); shirt(top); return top + k.y + 13; };
     if (act === 'arcade') return back((go * 3 + ph | 0) % 5 ? 'back' : 'backStep');
     if (act === 'run') return side(Math.floor(go * 10) % 8);
@@ -236,7 +238,7 @@ export class Tower extends Office {
     const { g, W, H } = this; if (!W || !this.map || !this.bases) return; if (!this.bg) this.static(); g.imageSmoothingEnabled = false; g.drawImage(this.bg, 0, 0);
     const views = new Map(this.views.map((v) => [v.id, v])), walkers = [], over = [], signs = [], busy = new Set(); if (this.nudge) this.c.parentElement.scrollTop += this.nudge; for (const v of [...this.bench, ...this.leavers.values()]) views.set(v.id, v);
     for (const v of this.views) if (v.lit) busy.add(v.repo);
-    const loose = [...this.spots.values()].filter((p) => p.table).length; if (!this.kitchen.strip) for (let i = 0; i < this.tables; i++) if (i === 0 || loose) this.spr('t.table', this.tableX(i), this.bases[this.kf]);
+    const loose = [...this.spots.values()].filter((p) => p.table).length; for (let i = 0; i < this.tables; i++) if (i === 0 || loose) this.spr('t.table', this.tableX(i), this.bases[this.kf]);
     for (const [id, a] of this.actors) { const v = views.get(id), temp = v?.kind === 'temp', p = this.spots.get(id) ?? { table: true }; if (!v) continue; const seated = a.rest && a.face === 'seat', img = this.tint(temp ? '#b9bdc9' : this.roomOf(v.repo).color), n = `p${a.ch}.`, ph = hash(id) % 100 / 10, lit = seated && (v.kind === 'working' || v.kind === 'watching');
       if (p.strip) { if (seated) this.bunk(v, a, img, n, ph, t, over); else walkers.push([v, a, img, n, ph]); continue; }
       if (seated) { const f = v.kind === 'working' ? ((t * 6 + ph | 0) % 3 ? 'sit' : 'sitType') : v.kind === 'asleep' ? 'sleep' : 'sit'; this.ring(id, a); this.spr(n + f, a.x + (f === 'sleep' ? 2 : 0), a.y, { img, flip: p.flip }); }
@@ -260,12 +262,15 @@ export class Tower extends Office {
     const { ctx: c, s } = this, dpr = devicePixelRatio || 1; c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = false; c.drawImage(this.w, 0, 0, W * s * dpr, H * s * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.textBaseline = 'middle';
     const text = (str, x, y, max, size, color = '#fff', font = 'VT323', align = 'left') => { c.font = `${font === 'VT323' ? '' : '600 '}${size}px ${font}`; c.textAlign = align; let o = str; while (o.length > 1 && c.measureText(o).width > max) o = o.slice(0, -2).trimEnd() + '…'; c.fillStyle = '#000a'; c.fillText(o, x * s + 1, y * s + 1); c.fillStyle = color; c.fillText(o, x * s, y * s); };
     const big = Math.max(15, Math.min(24, 13 * s)), small = Math.max(10.5, Math.min(14, 8.4 * s)), ui = '"Segoe UI",system-ui,sans-serif', sy = (i) => (this.folded(i) ? (this.ceil(i) + this.bases[i]) / 2 : this.bases[i] - FH + SLAB + SIGN / 2) + .5;
-    for (const u of this.suites) { if (u.strip) { const on = this.over?.at === u.x && this.over.f === u.fi, n = u.part.length; text(on ? 'Drop here to open this floor' : `${u.star ? '★ ' : ''}${u.label}`, u.x + 23, sy(u.fi), (u.w - 70 - (on ? 0 : n * (this.spots.get(u.part[0].id)?.w ?? 0))) * s, big, on ? '#ffe08a' : '#cfc7dc'); continue; } text(`${u.star ? '★ ' : ''}${u.label}${this.over?.at === u.x && this.over.f === u.fi ? ': drop here to add a desk' : ''}`, u.x + 16, sy(u.fi), (u.w - 54) * s, big, busy.has(u.repo) ? '#fff' : '#d8d0e2'); for (const v of u.part) { const p = this.spots.get(v.id); text(views.get(v.id)?.tag ?? '', p.sx + 1, p.y + 6.5, (p.w - 3) * s, small, busy.has(u.repo) ? '#f1ece2' : '#9d95aa', ui); } }
+    const beds = (u) => u.part.length * (this.spots.get(u.part[0]?.id)?.w ?? 0), out = (u, at, less) => { // on the sign, if there is room: how many of theirs are in the staff room
+      const n = u.k ? 0 : this.away.get(u.repo); if (!n) return; const font = (z, f) => { c.font = `${f === ui ? '600 ' : ''}${z}px ${f}`; }; font(big, 'VT323'); const free = (u.w - at - 44 - less) * s - c.measureText(`${u.star ? '★ ' : ''}${u.label}`).width - 14; font(small, ui);
+      const word = [`${n} in the staff room`, `${n} away`].find((t) => c.measureText(t).width <= free); if (word) text(word, u.x + u.w - 40 - less, sy(u.fi), 300, small, '#ffffffa8', ui, 'right'); };
+    for (const u of this.suites) { if (u.strip) { const on = this.over?.at === u.x && this.over.f === u.fi; text(on ? 'Drop here to open this floor' : `${u.star ? '★ ' : ''}${u.label}`, u.x + 23, sy(u.fi), (u.w - 70 - (on ? 0 : beds(u))) * s, big, on ? '#ffe08a' : '#cfc7dc'); if (!on) out(u, 23, beds(u)); continue; } text(`${u.star ? '★ ' : ''}${u.label}${this.over?.at === u.x && this.over.f === u.fi ? ': drop here to add a desk' : ''}`, u.x + 16, sy(u.fi), (u.w - 54) * s, big, busy.has(u.repo) ? '#fff' : '#d8d0e2'); if (this.over?.at !== u.x || this.over.f !== u.fi) out(u, 16, 0); for (const v of u.part) { const p = this.spots.get(v.id); text(views.get(v.id)?.tag ?? '', p.sx + 1, p.y + 6.5, (p.w - 3) * s, small, busy.has(u.repo) ? '#f1ece2' : '#9d95aa', ui); } }
     if (this.vacant) text(this.over?.repo === null ? 'Vacant: drop here, then choose a project' : 'Vacant', this.vacant.x + 6, sy(this.vacant.fi), (this.vacant.w - 30) * s, big, this.over?.repo === null ? '#ffe08a' : '#8f889c');
     for (const p of this.pluses()) { const c0 = this.hover === p.id ? '#ffe08a' : '#ffffffc0'; if (!p.id.startsWith('set:')) { text('+', p.x + 7, sy(p.f), 40, big + 3, c0, 'VT323', 'center'); continue; } const d = Math.max(2, Math.round(1.6 * s)), Y = Math.round(sy(p.f) * s + s) ; for (const k of [-1, 0, 1]) { c.fillStyle = '#000a'; c.fillRect(Math.round((p.x + 7) * s + k * d * 2 - d / 2) + 1, Y + 1, d, d); c.fillStyle = c0; c.fillRect(Math.round((p.x + 7) * s + k * d * 2 - d / 2), Y, d, d); } }
-    if (this.held && !this.over?.out) text(this.over?.door ? 'Let go: they leave by this door' : this.outside(this.actors.get(this.held)?.v ?? {}).ok ? 'Door: let them go. Outside: clear them' : 'Drop them at the street door to let them go', this.in0 + this.IW - 6, sy(this.gf), 420, big, '#ffe08a', 'VT323', 'right');
-    text(this.over?.repo === '~kitchen' ? 'Kitchen: drop here for a loose thread' : 'Kitchen', this.kitchen.x + (this.kitchen.strip ? 9 : 6), sy(this.kf), (this.kitchen.w - 46) * s, big, this.over?.repo === '~kitchen' ? '#ffe08a' : '#fff'); text('Staff room', this.in0 + 6, sy(this.gf), 200, big);
-    { const fr = this.views.filter((v) => v.place === 'lounge').length, y = this.bases[this.gf] + 6.5; if (fr) text(`${fr} free for new work`, this.in0 + 6, y, 220, small, '#f1ece2', ui); if (this.bench.length) text(`${this.bench.length} to hire: drag one to a floor`, this.in0 + this.IW - 6, y, 260, small, '#f1ece2', ui, 'right'); }
+    if (this.over?.door || (this.held && !this.over?.out)) text(this.over?.door ? 'Let go: they leave by this door' : this.outside(this.actors.get(this.held)?.v ?? {}).ok ? 'Door: let them go. Outside: off their project' : 'Drop them at the street door to let them go', this.in0 + this.IW - 6, sy(this.gf), 420, big, '#ffe08a', 'VT323', 'right');
+    text(this.over?.repo === '~kitchen' ? 'Kitchen: drop here for a loose thread' : 'Kitchen', this.kitchen.x + 6, sy(this.kf), (this.kitchen.w - 46) * s, big, this.over?.repo === '~kitchen' ? '#ffe08a' : '#fff'); text('Staff room', this.in0 + 6, sy(this.gf), 200, big);
+    { const n = this.views.filter((v) => v.place === 'lounge').length, b = this.bench.length; if (n) text(`${n} with nothing open. Click one to give them work`, this.in0 + 6, this.bases[this.gf] + 6.5, 400, small, '#f1ece2', ui); if (b) text(`${b} free: drag one to a floor`, this.stand - 14, this.bases[this.kf] + 6.5, (loose ? this.tableX(this.tables - 1) - 46 - this.stand : 400) * s, small, '#f1ece2', ui); }
     for (const [id, p] of this.spots) if (p.table) text(views.get(id)?.tag ?? '', p.x + 15, p.y + 6.5, 48 * s, small, '#f1ece2', ui, 'center');
     text(q ? `Penthouse: ${q} ${q === 1 ? 'needs' : 'need'} you` : 'Penthouse: nobody is waiting', this.in0 + 6, sy(this.pf), 400, big, q ? '#ffe08a' : '#fff');
     for (const v of this.views) { const a = this.actors.get(v.id); if (v.place !== 'queue' || !a?.rest || a.f !== this.pf) continue; const r = this.roomOf(v.repo), max = (this.gap - 3) * s; c.font = `600 ${small}px ${ui}`; text(c.measureText(r.label).width > max ? r.short ?? r.label : r.label, a.x, this.bases[this.pf] + 6.5, max, small, '#f1ece2', ui, 'center'); }
@@ -285,7 +290,7 @@ export class Tower extends Office {
     for (const n of this.notes()) if (x >= n.x - 1 && x < n.x + 12 && y >= n.y - 1 && y < n.y + 12) return n.id;
     let best = null; for (const [id, a] of this.actors) if (!this.leavers.has(id) && Math.abs(x - a.x) < 14 && y < a.y + 3 && y > a.y - (this.folded(a.f) && a.rest ? 30 : 66) && (!best || Math.abs(x - a.x) < best.d)) best = { id, d: Math.abs(x - a.x) }; if (best) return best.id;
     for (const [id, p] of this.spots) if (!p.table && !p.strip && x > p.x && x < p.x + p.w && y > p.y - 50 && y < p.y + SLAB) return id;
-    const row = (r, repo) => r && (r.strip || r.held) && x >= r.x && x < r.x + r.w && y > this.ceil(r.fi) && y < (r.strip ? this.bases[r.fi] : this.ceil(r.fi) + SIGN); for (const u of this.suites) if (row(u)) return `row:${u.repo}`; if (row(this.kitchen)) return 'row:~kitchen';
+    const row = (r, repo) => r && (r.strip || r.held) && x >= r.x && x < r.x + r.w && y > this.ceil(r.fi) && y < (r.strip ? this.bases[r.fi] : this.ceil(r.fi) + SIGN); for (const u of this.suites) if (row(u)) return `row:${u.repo}`;
     const v = this.vacant; if (v && x > v.x && x < v.x + v.w && y > this.ceil(v.fi) && y < this.bases[v.fi]) return 'add:';
     if (y > this.bases[this.pf] - 62 && y < this.bases[this.pf]) { if (Math.abs(x - this.bossX) < 44) return 'boss'; if (this.boardAt && x >= this.boardAt) return 'board'; } return null;
   }

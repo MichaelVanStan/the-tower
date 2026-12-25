@@ -34,7 +34,7 @@ export class Office {
     const cv = document.createElement('canvas'); cv.width = this.img.width; cv.height = this.img.height; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(this.img, 0, 0);
     this.chest = Array.from({ length: 12 }, (_, i) => { const [x, y, w, h] = this.map[`p${i}.front`], d = g.getImageData(x, y, w, h).data; let top = h, l = w, r = 0; for (let j = 0; j < h; j++) { const on = []; for (let k = 0; k < w; k++) { const o = (j * w + k) * 4; if (d[o + 3] && d[o] > 60 && d[o + 2] > 45 && d[o + 1] < Math.min(d[o], d[o + 2]) * .3) on.push(k); } if (on.length > 3) { top = Math.min(top, j); l = Math.min(l, on[0]); r = Math.max(r, on.at(-1)); } } return { x: Math.round((l + r) / 2), y: top }; });
     let last = performance.now();
-    const tick = (now) => { requestAnimationFrame(tick); if (now - last < 40) return; const dt = Math.min(.1, (now - last) / 1000); last = now; this.move(dt); this.draw(now / 1000); };
+    const tick = (now) => { requestAnimationFrame(tick); if (now - last < 40 && !this.due) return; this.due = false; const dt = Math.min(.1, (now - last) / 1000); last = now; this.move(dt); this.draw(now / 1000); };
     requestAnimationFrame(tick);
   }
   tint(hex) { // recolour the key-magenta shirts

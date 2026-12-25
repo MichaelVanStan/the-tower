@@ -3,63 +3,51 @@ import { still } from './office.js';
 import { demo, demoOffice, demoConfig } from './demo.js';
 import { THEMES, COLORS, design } from './themes.js';
 import { LOGOS } from './logos.js';
+import { classify, live } from './where.js';
+import { Bench } from './bench.js';
 const $ = (s, r = document) => r.querySelector(s), token = $('meta[name=office-token]').content, PASTE = $('meta[name=office-system]').content === 'win32' ? '\x1bv' : '\x16', /* how agents take a picture from the clipboard: Alt+V on Windows, Ctrl+V elsewhere */ isDemo = new URLSearchParams(location.search).has('demo');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const span = (ms) => { const m = Math.max(0, ms / 6e4); return m < 1 ? 'a moment' : m < 60 ? `${m | 0} min` : m < 2880 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} days`; };
-const DAY = 864e5, LABEL = { blocked: 'Stopped until you give it input', decide: 'Needs your answer', act: 'Something for you to do', report: 'For you to read', sorting: 'Just finished, sorting', settled: 'Nothing needed', asleep: 'Nothing needed', later: 'Set aside', back: 'Back, as you asked', working: 'Working', watching: 'Finished, with a background job still running', free: 'Free for new work', starting: 'Setting up' };
-const TAG = { blocked: ['Needs input', 'red'], decide: ['Needs an answer', 'amber'], act: ['To do', 'amber'], back: ['Back', 'amber'], report: ['To read', 'blue'], later: ['Later', ''] }, live = (v) => v.state === 'working' && !v.monitoring;
+const DAY = 864e5, LABEL = { blocked: 'Stopped until you give it input', decide: 'Needs your answer', act: 'Something for you to do', report: 'For you to read', sorting: 'Just finished, sorting', settled: 'Nothing needed', asleep: 'Nothing needed', later: 'Set aside', back: 'Back, as you asked', working: 'Working', watching: 'Finished, with a background job still running', free: 'Cleared, ready for new work', starting: 'Setting up' };
+const TAG = { blocked: ['Needs input', 'red'], decide: ['Needs an answer', 'amber'], act: ['To do', 'amber'], back: ['Back', 'amber'], report: ['To read', 'blue'], later: ['Later', ''] };
 let raw = [], all = [], views = [], config = { rooms: {}, quickReplies: [] }, sel = null, tab = 'talk', seenTimer = null, sig = '', showPacked = false, office = { projects: [], types: [] }, hires = [], left = [], managing = null;
 const used = new Set(); // new hires who have had something to do
 const gone = new Set(); // let go on this page, but still in Orca's list for a moment
+const leaving = new Set(); // being let go right now: they stay in view until it is done, even if Orca drops them first
 const mine = new Map(); // people hired on this page that the server has not listed yet
 const drafts = new Map(), open = new Set(), line = () => views.filter((v) => v.place === 'queue').sort((a, b) => a.queue - b.queue), find = (id) => all.find((v) => v.id === id);
 let call = async (name, body) => { const r = await fetch(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Office-Token': token }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw Object.assign(new Error(j.error), { code: j.code }); return j; };
 
 // ---- what each thread needs, and in what order ----
-function classify(a) {
-  const n = a.note, now = Date.now(), back = n?.laterUntil && n.laterUntil <= now, since = back ? n.laterUntil : a.since, age = now - since; let kind, place = 'desk';
-  if (a.hired && (a.message || a.title || live(a))) used.add(a.id); if (live(a)) kind = 'working'; else if (a.monitoring && !a.message) kind = 'watching';
-  else if (a.state === 'done' && !a.message && !a.title) { kind = 'free'; place = a.hired && now - a.hired.at < 12 * 36e5 && a.since - a.hired.at < 18e4 && !used.has(a.id) ? 'desk' : 'lounge'; } // a new hire waits at their own desk; once cleared, it's the staff room
-  else if (!n?.need) kind = a.message ? 'sorting' : 'settled';
-  else if (n.doneAt || n.repliedAt) kind = 'settled'; else if (n.laterUntil > now) kind = 'later';
-  else if (back && !['decide', 'act'].includes(n.need)) { kind = 'back'; place = 'queue'; }
-  else if (n.need === 'decide' || n.need === 'act') { kind = a.state === 'done' || a.monitoring ? n.need : 'blocked'; place = 'queue'; }
-  else kind = n.need === 'review' && !n.seenAt ? 'report' : 'settled';
-  if (kind === 'settled' && a.monitoring) kind = 'watching'; // nothing for you, but its background job is still going
-  if (kind === 'settled' && age > (config.sleepAfterHours ?? 12) * 36e5) kind = 'asleep';
-  const room = config.rooms[a.repo] ?? {}, busy = kind === 'working', isOpen = place === 'queue' || kind === 'report' || kind === 'later';
-  const packed = !busy && !room.keep && age > DAY * (isOpen ? config.packAwayOpenAfterDays ?? 7 : config.packAwayAfterDays ?? 3);
-  // The board: Important means the agent cannot go on without you, it is time-sensitive, or you asked for it now. Upcoming can wait.
-  const board = place === 'queue' ? n.urgent || back || kind === 'blocked' || kind === 'decide' ? 'now' : 'next' : kind === 'later' ? 'next' : kind === 'report' ? 'read' : null;
-  return { ...a, board, urgent: board === 'now' && !!n.urgent, since, kind, place, age, isOpen, back, packed, star: !!room.star, seen: !!n?.seenAt, fresh: kind === 'settled' && age < 36e5, lit: busy || isOpen || kind === 'sorting' };
-}
+const sort = (a) => { if (a.hired && (a.message || a.title || live(a))) used.add(a.id); return classify(a, config, used); };
 const rank = (v) => [v.board === 'now' ? 0 : 1, v.note?.urgent ? 0 : 1, v.age > DAY ? 1 : 0, { blocked: 0, decide: 1, act: 2, back: 2 }[v.kind], v.star ? 0 : 1, v.since];
 const byRank = (a, b) => { const x = rank(a), y = rank(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 const recap = (v) => v.about || v.title || (v.kind === 'free' ? 'Cleared and ready for new work' : v.workspace);
 const readState = (v) => v.kind === 'working' || v.kind === 'free' || !v.note ? '' : v.note?.seenBefore ? 'Opened earlier' : v.seen ? `Opened ${span(Date.now() - v.note.seenAt)} ago` : 'Not opened yet';
 const joining = (h) => ({ id: h.key, repo: h.repo, workspace: h.workspace, title: h.workspace, type: h.type, kind: 'starting', place: 'desk', state: 'working', hired: { ch: h.ch, at: h.at }, since: h.at, age: Date.now() - h.at, lit: true, helpers: 0, note: null, pr: null });
 function onState(agents, cfg, more) {
-  if (cfg) { if (before) before = cfg; config = trying ? look(cfg, trying) : cfg; } if (more) { office = more.office ?? office; hires = more.hires ?? hires; left = more.left ?? left; } if (agents) { for (const id of gone) if (!agents.some((a) => a.id === id)) gone.delete(id); raw = agents.filter((a) => !gone.has(a.id)); }
+  if (cfg) { if (before) before = cfg; config = trying ? look(cfg, trying) : cfg; } if (more) { office = more.office ?? office; hires = more.hires ?? hires; left = more.left ?? left; } if (agents) { for (const id of gone) if (!agents.some((a) => a.id === id)) gone.delete(id); raw = [...agents.filter((a) => !gone.has(a.id)), ...raw.filter((a) => leaving.has(a.id) && !agents.some((b) => b.id === a.id))]; }
   for (const a of raw) if (a.hired) { mine.delete(a.hired.key); if (tower.actors.has(a.hired.key)) tower.adopt(a.hired.key, a.id); }
-  all = [...raw.map(classify), ...new Map([...mine.values(), ...hires].filter((h) => !raw.some((a) => a.hired?.key === h.key)).map((h) => [h.key, joining(h)])).values()]; views = all.filter((v) => showPacked || !v.packed);
+  all = [...raw.map(sort), ...new Map([...mine.values(), ...hires].filter((h) => !raw.some((a) => a.hired?.key === h.key)).map((h) => [h.key, joining(h)])).values()]; views = all.filter((v) => showPacked || !v.packed);
   for (const v of all) v.tag = v.title ?? v.workspace; // the thread's own name, which changes with the work; a workspace keeps the name you gave it
   views.filter((v) => v.place === 'queue').sort(byRank).forEach((v, i) => { v.queue = i; }); views.filter((v) => v.place === 'lounge').forEach((v, i) => { v.free = i; });
   views.filter((v) => v.board).sort((a, b) => (a.queue ?? 1e6) - (b.queue ?? 1e6) || (a.note.laterUntil ?? 0) - (b.note.laterUntil ?? 0) || b.since - a.since).forEach((v, i) => { v.order = i; });
   const n = line().length; document.title = n ? `(${n}) ${config.title}` : config.title ?? 'The Tower';
-  tower.update(views, config); if (sel && !find(sel)) select(null); home(); refresh();
+  tower.update(views, config); keepBench(); if (sel && !find(sel)) select(null); home(); refresh();
 }
+let benchSig = ''; const keepBench = () => { const now = JSON.stringify(tower.pool.save()); if (!isDemo && now !== benchSig) pref('bench', benchSig = now); }; // the same free agents after a reload
 setInterval(() => raw.length && onState(), 30000);
 const redraw = () => { raw = raw.filter((a) => !gone.has(a.id)); onState(); };
 
 const tower = new Tower($('#office'), { pinned: $('#pent'),
   onPick: (id) => id?.startsWith('row:') ? tower.toggle(id.slice(4)) : id?.startsWith('set:') ? openRoom(id.slice(4)) : id === 'boss' ? next() : id === 'board' ? $('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' }) : id?.startsWith('temp:') ? openHire({ temp: id }) : id?.startsWith('add:') ? openHire({ repo: id.slice(4) }) : id && select(id),
-  onDrop: (id, spot) => spot.out ? parachute(id) : spot.door ? leave([id]) : openHire({ temp: id, repo: spot.repo, spot }),
+  onDrop: (id, spot) => spot.out ? parachute(id) : spot.door ? id.startsWith('temp:') ? tower.dismiss(id) : leave([id]) : openHire({ temp: id, repo: spot.repo, spot }),
   onHover: (id, e) => { const t = $('#tip'), v = find(id); t.hidden = !id; if (t.hidden) return;
-    t.innerHTML = id.startsWith('row:') ? folded(id.slice(4)) : id.startsWith('set:') ? `Change how ${esc(tower.roomOf(id.slice(4)).label)} looks` : v ? `<b>${esc(place(v))}${isNew(v) ? ' (new)' : ''}</b>${esc(recap(v))}<br>${esc(LABEL[v.kind])}${v.board && v.note?.headline && v.kind !== 'blocked' ? `: ${esc(v.note.headline)}` : v.kind === 'working' && v.tool ? `, using ${esc(tool(v))}` : ''}${readState(v) ? `. ${readState(v)}` : ''}` : id.startsWith('temp:') ? `<b>Ready to hire</b>${office.types.find((x) => x.id === tower.bench.find((b) => b.id === id)?.type)?.name ?? 'Agent'}. Drag them to a floor, or click to choose a project.` : id.startsWith('add:') ? `Add a worker to ${esc(id === 'add:' ? 'any project' : id === 'add:~kitchen' ? 'the kitchen' : tower.roomOf(id.slice(4)).label)}` : id === 'boss' ? 'Your desk. Click to open the next thread in line' : 'Priority board. Each note is a thread, in its project\'s color. Click a note to open it';
+    t.innerHTML = id.startsWith('row:') ? folded(id.slice(4)) : id.startsWith('set:') ? `Change how ${esc(tower.roomOf(id.slice(4)).label)} looks` : v ? `<b>${esc(place(v))}${isNew(v) ? ' (new)' : ''}</b>${esc(recap(v))}<br>${esc(LABEL[v.kind])}${v.board && v.note?.headline && v.kind !== 'blocked' ? `: ${esc(v.note.headline)}` : v.kind === 'working' && v.tool ? `, using ${esc(tool(v))}` : ''}${readState(v) ? `. ${readState(v)}` : ''}` : id.startsWith('temp:') ? `<b>Free agent</b>${office.types.find((x) => x.id === tower.bench.find((b) => b.id === id)?.type)?.name ?? 'Agent'}, on no project. Costs nothing until hired. Drag them to a floor, or click to choose a project.` : id.startsWith('add:') ? `Add a worker to ${esc(id === 'add:' ? 'any project' : id === 'add:~kitchen' ? 'the kitchen' : tower.roomOf(id.slice(4)).label)}` : id === 'boss' ? 'Your desk. Click to open the next thread in line' : 'Priority board. Each note is a thread, in its project\'s color. Click a note to open it';
     const r = $('#floor').getBoundingClientRect(); t.style.left = `${Math.min(e.clientX - r.left + 14, r.width - t.offsetWidth - 8)}px`; t.style.top = `${Math.min(e.clientY - r.top + 14, r.height - t.offsetHeight - 8)}px`; },
 });
 // What the pointer says about a folded floor, or one you opened yourself.
-function folded(repo) { const u = repo === '~kitchen' ? { label: 'Kitchen', ...tower.kitchen } : { ...tower.suites.find((x) => x.repo === repo), part: views.filter((v) => v.repo === repo && v.place !== 'lounge') }, n = u.part?.length ?? 0, z = u.part?.filter((v) => v.kind === 'asleep').length ?? 0; return `<b>${esc(u.label)}</b>${n ? `${n} ${n === 1 ? 'thread' : 'threads'}, ${z === n ? (n === 1 ? 'asleep' : 'all asleep') : z ? `${z} asleep` : 'nothing going on'}` : 'Nobody here'}. Click to ${u.strip ? 'open' : 'fold'} the floor.`; }
+function folded(repo) { const u = { ...tower.suites.find((x) => x.repo === repo), part: views.filter((v) => v.repo === repo && v.place !== 'lounge') }, n = u.part.length, z = u.part.filter((v) => v.kind === 'asleep').length, away = tower.away.get(repo) ?? 0; return `<b>${esc(u.label)}</b>${n ? `${n} ${n === 1 ? 'thread' : 'threads'}, ${z === n ? (n === 1 ? 'asleep' : 'all asleep') : z ? `${z} asleep` : 'nothing going on'}` : away ? '' : 'Nobody here'}${away ? `${n ? '. ' : ''}${away} in the staff room` : ''}. Click to ${u.strip ? 'open' : 'fold'} the floor.`; }
 const tool = (v) => (v.tool ?? '').replace(/^mcp__/, '');
 const place = (v) => `${tower.roomOf(v.repo).label} / ${v.workspace}`;
 function packedToggle() { showPacked = !showPacked; onState(); }
@@ -71,7 +59,7 @@ const tag = (v) => TAG[v.kind] ? `<span class="tag ${v.urgent ? 'red' : TAG[v.ki
 const isNew = (v) => v.board && !v.seen, logo = (repo) => `<img class="logo" alt="" src="${tower.logoURL(repo)}">`, head = (v) => { const l = tower.roomOf(v.repo).label; return `<span class="p">${logo(v.repo)}<b>${esc(l)}</b><span class="w">${(v.workspace ?? '').toLowerCase() === l.toLowerCase() ? '' : esc(v.workspace)}</span>${isNew(v) ? '<span class="new">New</span>' : ''}${tag(v)}</span>`; };
 // What can be done with someone. Orca keeps chats to itself, so those can only be closed there.
 const isChat = (v) => !v.terminal || v.terminal.startsWith('orca_session_id:'), canClear = (v) => !isChat(v) && ['claude', 'codex'].includes(v.type) && !live(v) && v.kind !== 'blocked' && !!(v.message || v.title), canLeave = (v) => !isChat(v) && v.kind !== 'starting';
-const acts = (v) => `<span class="acts">${v.board && v.terminal ? `<button data-do="done" data-for="${esc(v.id)}" title="Tick this off. The thread stays as it is">Done</button>` : ''}${canClear(v) ? `<button data-do="clear" data-for="${esc(v.id)}" title="End this conversation and free them for new work">Clear</button>` : ''}${canLeave(v) ? `<button data-do="leave" data-for="${esc(v.id)}" title="Close this worker. The workspace and its files stay">Let go</button>` : ''}</span>`;
+const acts = (v) => `<span class="acts">${v.board && v.terminal ? `<button data-do="done" data-for="${esc(v.id)}" title="Tick this off. The thread stays as it is">Done</button>` : ''}${canClear(v) ? `<button data-do="clear" data-for="${esc(v.id)}" title="End this conversation. They stay on the project and wait in the staff room">Clear</button>` : ''}${canLeave(v) ? `<button data-do="leave" data-for="${esc(v.id)}" title="Close this worker. The workspace and its files stay">Let go</button>` : ''}</span>`;
 const cap = (t) => t[0].toUpperCase() + t.slice(1), when = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 function status(v) { const seen = readState(v), ago = `${span(v.age)} ago`;
   if (v.kind === 'starting') return 'Setting up'; if (v.kind === 'working') return v.tool ? `Using ${tool(v)}` : 'Thinking'; if (v.kind === 'free') return ''; if (v.kind === 'later') return `Comes back ${when(v.note.laterUntil)}`;
@@ -84,7 +72,7 @@ function home() {
   const html = managing ? manageView() : `<div class="head"><h1>${q.length ? `${q.length} ${q.length === 1 ? 'thread needs' : 'threads need'} you` : sorting.length ? `Sorting ${sorting.length} finished ${sorting.length === 1 ? 'thread' : 'threads'}…` : 'Nothing needs you'}</h1><div class="sub">${read.length} to read, ${busy.length} working now, ${quiet.length + jobs.length} settled${isDemo ? '. Demo: nothing here is real' : ''}</div><div class="bar"><button id="hirebtn">New worker (W)</button><button id="managebtn">Manage workers (M)</button><button id="floorsbtn" title="Names, colours, furniture and logos">Floors</button></div></div><div class="scroll">
     ${group('Important', 'can’t go on without you', on('now'))}${group('Upcoming', 'yours to do, but no rush', on('next'))}${group('To read', '', read, '<button class="link" id="readall">Mark all read</button>')}
     ${group('Just finished', 'being sorted', sorting)}${group('Working now', 'nothing for you to do', busy)}
-    ${fold('jobs', 'Only a background job running', jobs)}${fold('free', 'Free for new work', free)}${fold('quiet', 'Settled, nothing needed', quiet)}
+    ${fold('jobs', 'Only a background job running', jobs)}${fold('free', 'Cleared, ready for new work', free)}${fold('quiet', 'Settled, nothing needed', quiet)}
     ${fold('packed', 'Packed away', packed, `<p class="m">No activity for ${config.packAwayAfterDays ?? 3} days. ${packed.filter((v) => v.isOpen).length} still have something open.</p><div class="bar"><button id="packed">${showPacked ? 'Hide' : 'Show'} their floors</button></div>`)}</div>`;
   if (html === sig) return; sig = html; const p = $('#panel'), top = $('.scroll', p)?.scrollTop, focus = document.activeElement?.dataset?.id; p.innerHTML = html; if (top) $('.scroll', p).scrollTop = top;
   p.querySelectorAll('[data-id]').forEach((b) => { const cv = $('canvas', b); if (cv) face(cv, find(b.dataset.id)); b.onclick = () => select(b.dataset.id); if (b.dataset.id === focus) b.focus(); });
@@ -273,10 +261,10 @@ async function talk(on) {
     r.start(250); listen();
   } catch (e) { holding = false; finish(false); micText('Talk (`)'); toast(e.name === 'NotAllowedError' ? 'The browser blocked the microphone. Allow it for this page.' : `No microphone: ${e.message}`); }
 }
-// Dropped outside the building: they parachute to the staff room, which is where cleared workers wait. Same as Clear.
-const cantClear = (v) => isChat(v) ? 'this one is a chat, so clear it in Orca' : v.kind === 'blocked' ? 'they are waiting on an answer from you' : live(v) ? 'they are still working' : !['claude', 'codex'].includes(v.type) ? 'the tower can only clear Claude and Codex' : 'there is nothing to clear';
-tower.outside = (v) => v.kind === 'temp' || v.kind === 'free' ? { ok: false, hint: 'Drop: they parachute to the staff room' } : canClear(v) ? { ok: true, hint: 'Drop to clear their thread. They parachute to the staff room, free for new work' } : { ok: false, hint: `Can't be cleared: ${cantClear(v)}` };
-async function parachute(id) { const v = find(id); if (!v || v.kind === 'free') return; if (!canClear(v)) return toast(`${place(v)} was not cleared: ${cantClear(v)}. They are walking back.`); if (!(await clear([id]))?.includes(id)) tower.release(id); }
+// Dropped outside the building: they leave their project and walk to the kitchen as a free agent. An agent's session belongs
+// to its project's workspace, so that session is closed, as when letting someone go. Their desk goes and the others close up.
+tower.outside = (v) => v.kind === 'temp' ? { ok: false, hint: 'Drop: they parachute back to the kitchen' } : !canLeave(v) ? { ok: false, hint: 'This one is a chat. Close it in Orca' } : { ok: true, hint: live(v) || v.kind === 'blocked' || v.monitoring ? 'They are in the middle of something. Drop, and you will be asked first' : `Drop to take them off ${tower.roomOf(v.repo).label}. They parachute to the kitchen as a free agent` };
+const parachute = (id) => find(id) && leave([id], false, true), freed = new Map(); // freed: who someone became in the kitchen, so that Undo sends that same person back
 // ---- clearing threads and letting workers go. Both can be undone, so they act at once and only ask when something would be lost ----
 const names = (vs) => vs.length === 1 ? place(vs[0]) : `${vs.length} workers`;
 async function clear(ids, force) {
@@ -287,16 +275,17 @@ async function clear(ids, force) {
   if (bad.length) { toast(`Not cleared. ${bad.join('. ')}`); return ok; }
   toast(`Cleared: ${names(done)}`, force ? null : async () => { for (const v of done) try { await call('unclear', { terminal: v.terminal }); tower.release(v.id); } catch (e) { toast(`Could not bring back ${place(v)}: ${e.message}`); } }); return ok;
 }
-const WHY = { working: 'still working', job: 'running a background job, which would stop', lost: 'not able to come back afterwards' };
-async function leave(ids, force) {
+const WHY = { working: 'in the middle of something', job: 'running a background job, which would stop', lost: 'not able to come back afterwards' };
+async function leave(ids, force, off) { // off: off their project, but they stay in the building as a free agent
   const vs = ids.map(find).filter((v) => v && canLeave(v)), done = [], ask = [], bad = []; if (!vs.length) { ids.forEach((id) => tower.release(id)); return toast('This one is a chat. Close it in Orca.'); } if (vs.length > 1) toast(`Letting ${vs.length} workers go…`);
-  for (const v of vs) try { const r = await call('leave', { terminal: v.terminal, force: !!force, ch: tower.actors.get(v.id)?.ch }); if (r.ask) { ask.push([v, r.ask]); tower.release(v.id); } else { done.push([v, r.left]); managing?.delete(v.id); gone.add(v.id); if (sel === v.id) { drafts.delete(sel); put($('#msg'), ''); select(null); last = null; } tower.leave(v.id); redraw(); } } catch (e) { bad.push(`${place(v)}: ${e.message}`); tower.release(v.id); }
-  if (ask.length) return toast(`${done.length ? `${names(done.map(([v]) => v))} let go. ` : ''}${ask.length === 1 ? `${place(ask[0][0])} is ${WHY[ask[0][1]]}.` : `${ask.length} are ${[...new Set(ask.map(([, w]) => WHY[w]))].join(', or ')}.`}`, () => leave(ask.map(([v]) => v.id), true), 'Let go anyway');
-  if (bad.length) return toast(`Not let go. ${bad.join('. ')}`); const back = done.filter(([, id]) => id);
+  for (const v of vs) try { leaving.add(v.id); const r = await call('leave', { terminal: v.terminal, force: !!force, ch: tower.actors.get(v.id)?.ch }); leaving.delete(v.id); if (r.ask) { ask.push([v, r.ask]); tower.release(v.id); } else { done.push([v, r.left]); managing?.delete(v.id); gone.add(v.id); if (sel === v.id) { drafts.delete(sel); put($('#msg'), ''); select(null); last = null; } if (off) { const who = tower.free(v); if (r.left) freed.set(r.left, who); } else tower.leave(v.id); redraw(); } } catch (e) { leaving.delete(v.id); bad.push(`${place(v)}: ${e.message}`); tower.release(v.id); }
+  if (ask.length) return toast(`${done.length ? `${names(done.map(([v]) => v))} ${off ? 'taken off' : 'let go'}. ` : ''}${ask.length === 1 ? `${place(ask[0][0])} is ${WHY[ask[0][1]]}.` : `${ask.length} are ${[...new Set(ask.map(([, w]) => WHY[w]))].join(', or ')}.`}`, () => leave(ask.map(([v]) => v.id), true, off), off ? 'Take them off anyway' : 'Let go anyway');
+  if (bad.length) return toast(`Not ${off ? 'taken off' : 'let go'}. ${bad.join('. ')}`); const back = done.filter(([, id]) => id);
+  if (off) return toast(`${names(done.map(([v]) => v))} is off the project, and free in the kitchen`, back.length ? () => rehire(back[0][1]) : null);
   toast(`${names(done.map(([v]) => v))} let go`, back.length ? () => back.length === 1 ? rehire(back[0][1]) : manage(true) : null, back.length === 1 ? 'Bring back' : 'See the list');
 }
 async function rehire(id) {
-  const l = left.find((x) => x.id === id), key = `hire:${crypto.randomUUID()}`; if (!l) return toast('They are no longer on the list'); mine.set(key, { key, repo: l.repo, workspace: l.workspace, type: 'claude', ch: null, at: Date.now() }); onState(); toast(`${l.workspace} is coming back`);
+  const l = left.find((x) => x.id === id), key = `hire:${crypto.randomUUID()}`; if (!l) return toast('They are no longer on the list'); mine.set(key, { key, repo: l.repo, workspace: l.workspace, type: 'claude', ch: null, at: Date.now() }); if (freed.has(id)) tower.adopt(freed.get(id), key); freed.delete(id); onState(); toast(`${l.workspace} is coming back`);
   try { await call('rehire', { id, key }); setTimeout(() => { mine.delete(key); onState(); }, 5000); } catch (e) { mine.delete(key); hires = hires.filter((x) => x.key !== key); onState(); toast(`Could not bring back ${l.workspace}: ${e.message}`); }
 }
 function manage(on) { managing = on ? new Set() : null; if (sel) select(null); home(); }
@@ -304,9 +293,9 @@ const quietFor = (v) => v.kind !== 'working' && v.kind !== 'starting' && v.kind 
 function manageView() {
   for (const id of managing) if (!find(id)) managing.delete(id); const list = all.filter((v) => v.kind !== 'starting').sort((a, b) => (live(a) ? 1 : 0) - (live(b) ? 1 : 0) || (a.isOpen ? 1 : 0) - (b.isOpen ? 1 : 0) || a.since - b.since), free = list.filter((v) => v.kind === 'free' && canLeave(v)), quiet = list.filter((v) => quietFor(v) && canLeave(v)), n = managing.size, c = [...managing].filter((id) => canClear(find(id))).length;
   const line = (v) => `<label class="item row pick"><input type="checkbox" data-pick="${esc(v.id)}" ${managing.has(v.id) ? 'checked' : ''} ${canLeave(v) ? '' : 'disabled'}><span class="body">${head(v)}<span class="t">${esc(recap(v))}</span><span class="m">${canLeave(v) ? live(v) ? 'Working now' : `Quiet for ${span(v.age)}${v.monitoring ? '. Background job still running' : ''}` : 'A chat. Close it in Orca'}</span></span></label>`;
-  return `<div class="head"><h1>Manage workers</h1><div class="sub">Letting someone go closes their session. The workspace and its files stay in Orca.</div><div class="bar"><button data-all="free" ${free.length ? '' : 'disabled'}>Tick free (${free.length})</button><button data-all="quiet" ${quiet.length ? '' : 'disabled'} title="Nothing open, and no activity for ${config.packAwayAfterDays ?? 3} days">Tick long quiet (${quiet.length})</button><button data-all="none" ${n ? '' : 'disabled'}>Untick all</button><button id="manageback">Back (Esc)</button></div></div>
+  return `<div class="head"><h1>Manage workers</h1><div class="sub">Letting someone go closes their session. The workspace and its files stay in Orca.</div><div class="bar"><button data-all="free" ${free.length ? '' : 'disabled'}>Tick cleared (${free.length})</button><button data-all="quiet" ${quiet.length ? '' : 'disabled'} title="Nothing open, and no activity for ${config.packAwayAfterDays ?? 3} days">Tick long quiet (${quiet.length})</button><button data-all="none" ${n ? '' : 'disabled'}>Untick all</button><button id="manageback">Back (Esc)</button></div></div>
     <div class="scroll">${left.length ? `<details data-fold="left" ${open.has('left') ? 'open' : ''}><summary>Let go earlier (${left.length})</summary>${left.map((l) => `<div class="row pick was"><span class="body">${head(l)}<span class="t">${esc(l.about || l.title || '')}</span><span class="m">Left ${span(Date.now() - l.at)} ago</span></span><button data-back="${esc(l.id)}">Bring back</button></div>`).join('')}</details>` : ''}${list.map(line).join('')}</div>
-    <div class="tray"><button class="go" id="letgo" ${n ? '' : 'disabled'}>Let go${n ? ` ${n} ${n === 1 ? 'worker' : 'workers'}` : ''}</button><button id="clearsome" ${c ? '' : 'disabled'} title="End their conversations and keep them for new work">Clear${c ? ` ${c} ${c === 1 ? 'thread' : 'threads'}` : ''}</button></div>`;
+    <div class="tray"><button class="go" id="letgo" ${n ? '' : 'disabled'}>Let go${n ? ` ${n} ${n === 1 ? 'worker' : 'workers'}` : ''}</button><button id="clearsome" ${c ? '' : 'disabled'} title="End their conversations. They stay on their projects and wait in the staff room">Clear${c ? ` ${c} ${c === 1 ? 'thread' : 'threads'}` : ''}</button></div>`;
 }
 function manageWire(p) {
   const list = all.filter(canLeave); p.querySelectorAll('[data-pick]').forEach((b) => { b.onchange = () => { b.checked ? managing.add(b.dataset.pick) : managing.delete(b.dataset.pick); home(); $(`[data-pick="${CSS.escape(b.dataset.pick)}"]`, p)?.focus(); }; });
@@ -362,7 +351,7 @@ function fillRoom() {
   $('#roomcolors').querySelectorAll('input').forEach((i) => i.remove()); for (const c of [...new Set([r.color, ...COLORS])]) $('#roomcolors').insertAdjacentHTML('beforeend', `<input type="radio" name="color" value="${c}" aria-label="Color ${c}" style="background:${c}" ${c === r.color ? 'checked' : ''}>`);
 }
 function chosenLook() { const l = { label: $('#roomname').value.trim(), color: $('#roomcolors input:checked').value, theme: $('#roomtheme').value, logo: $('#roomlogo').value, kitchen: $('#roomkitchen').checked, star: $('#roomstar').checked, keep: $('#roomkeep').checked }; if (l.logo === '~') delete l.logo; return l; }
-function tryRoom() { const l = chosenLook(); if (!l.label) delete l.label; trying = { repo: $('#roomrepo').value, look: l }; config = look(before, trying); tower.update(views, config); }
+function tryRoom() { const l = chosenLook(); if (!l.label) delete l.label; trying = { repo: $('#roomrepo').value, look: l }; config = look(before, trying); onState(); }
 function closeRoom(saved) { if ($('#room').hidden) return false; $('#room').hidden = true; if (!saved && before) config = before; trying = before = null; document.activeElement?.blur?.(); onState(); return true; }
 async function saveRoom(l) {
   const repo = $('#roomrepo').value, name = l?.label ?? tower.roomOf(repo).label; if (l && !l.label) { $('#roomerr').hidden = false; $('#roomerr').textContent = 'Give the floor a name.'; return $('#roomname').focus(); }
@@ -381,7 +370,7 @@ addEventListener('keydown', (e) => { if (typeOn && e.key !== 'Escape' && !(holdi
   if (e.repeat) return; if (k === 'w' && !sel) { e.preventDefault(); return openHire({}); } if (hiring || !$('#room').hidden) return; if (k === 'm' && !sel) return manage(!managing); if (k === 'n') next(); if (k === 'o' && !sel && find(last)) select(last); if (!sel) return; if (k === 'f') setFull(!full); if (k === 't' && !both) setTab(tab === 'talk' ? 'term' : 'talk'); if (k === 'd') finish('done'); if (k === 'l') laterMenu(); if (k === 'r') { e.preventDefault(); $('#msg').focus(); } });
 
 const notice = (t) => { $('#notice').hidden = !t; $('#notice').textContent = t ?? ''; };
-await tower.load();
+await tower.load(); try { if (!isDemo) tower.pool = new Bench(JSON.parse(pref('bench'))); } catch { /* start with new faces */ }
 if (isDemo) { config = original = demoConfig(await (await fetch('/office.config.json')).json()); call = demo((a, left) => onState(structuredClone(a), config, { office: demoOffice(config), left: structuredClone(left) })).call; }
 else { const es = new EventSource(`/api/events?token=${token}`); es.onmessage = (e) => { const d = JSON.parse(e.data); notice(d.error ? `Orca: ${d.error}` : d.problem); onState(d.agents, d.config, d); }; es.onerror = () => notice('Lost the tower server. Restart it, then reload this page.'); }
 globalThis.__tower = { tower, select, line, get views() { return views; }, get all() { return all; }, get sel() { return sel; } };
