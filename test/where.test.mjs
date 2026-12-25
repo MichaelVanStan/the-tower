@@ -1,13 +1,13 @@
 // Where each person waits, and who is free in the kitchen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, sendHome } from '../public/where.js';
+import { classify } from '../public/where.js';
 import { faceFor } from '../public/faces.js';
 import { Bench, MOST } from '../public/bench.js';
 
 const H = 36e5, now = 1e12, config = { rooms: { keeper: { keep: true } }, kitchen: { projects: ['scratchpad'] } };
 const agent = (hours, need, more = {}, note = {}) => ({ id: 'a', repo: 'alpha', type: 'claude', state: 'done', monitoring: false, message: 'Done.', title: 'Work', since: now - hours * H, note: need && { need, seenAt: now - hours * H, ...note }, ...more });
-const at = (a, set = {}, used) => { const v = classify(a, { ...config, ...set }, used, now); return v.packed ? 'packed' : v.place; };
+const see = (a, set = {}, used) => classify(a, { ...config, ...set }, used, now), at = (...x) => { const v = see(...x); return v.packed ? 'packed' : v.place; }, how = (...x) => `${see(...x).kind} at the ${at(...x)}`;
 
 test('someone who needs you waits in the penthouse for as long as it takes', () => {
   for (const hours of [0.1, 6, 12, 71, 24 * 10]) for (const need of ['decide', 'act']) assert.equal(at(agent(hours, need)), 'queue', `${need} after ${hours} hours`);
@@ -16,25 +16,22 @@ test('someone who needs you waits in the penthouse for as long as it takes', () 
 test('something to read, or set aside, keeps them at their desk', () => {
   assert.equal(at(agent(12, 'review', {}, { seenAt: null })), 'desk'); assert.equal(at(agent(12, 'decide', {}, { laterUntil: now + H })), 'desk'); assert.equal(at(agent(12, 'decide', {}, { laterUntil: now - 1 })), 'queue');
 });
-test('project staff with nothing open go to the staff room after an hour', () => {
-  assert.equal(at(agent(0.5, 'none')), 'desk'); assert.equal(at(agent(1.1, 'none')), 'lounge'); assert.equal(at(agent(20, 'review')), 'lounge'); assert.equal(at(agent(6, 'decide', {}, { doneAt: now })), 'lounge');
-  assert.equal(at(agent(1.1, 'none'), { staffRoomAfterHours: 4 }), 'desk'); assert.equal(at(agent(5, 'none'), { staffRoomAfterHours: 4 }), 'lounge');
+test('whoever has nothing open falls asleep at their desk after an hour', () => {
+  assert.equal(how(agent(0.5, 'none')), 'settled at the desk'); for (const a of [agent(1.1, 'none'), agent(20, 'review'), agent(6, 'decide', {}, { doneAt: now })]) assert.equal(how(a), 'asleep at the desk');
+  assert.equal(how(agent(1.1, 'none'), { sleepAfterHours: 4 }), 'settled at the desk'); assert.equal(how(agent(5, 'none'), { sleepAfterHours: 4 }), 'asleep at the desk');
+});
+test('nobody sleeps while there is something for you', () => {
+  for (const a of [agent(12, 'decide'), agent(12, 'review', {}, { seenAt: null }), agent(12, 'decide', {}, { laterUntil: now + H }), agent(12, 'decide', {}, { parkedAt: now - 5 * H }), agent(12, 'none', { state: 'working', monitoring: true })]) assert.notEqual(see(a).kind, 'asleep');
 });
 test('working, sorting or running a background job keeps them at their desk', () => {
   assert.equal(at(agent(5, null, { state: 'working', message: '' })), 'desk'); assert.equal(at(agent(5, null)), 'desk'); assert.equal(at(agent(5, 'none', { state: 'working', monitoring: true })), 'desk');
 });
-test('someone you cleared and are done with waits in the staff room; a new hire waits at a desk', () => {
-  const clear = { message: '', title: null }; assert.equal(at(agent(0.1, null, { ...clear, off: true })), 'lounge');
-  const hired = agent(0.1, null, { ...clear, hired: { at: now - 0.1 * H } }); assert.equal(at(hired), 'desk'); assert.equal(at({ ...hired, off: true }, {}, new Set(['a'])), 'lounge');
+test('whoever has no conversation is awake at their desk, however long it takes', () => {
+  const clear = { message: '', title: null }; for (const hours of [0.1, 1.1, 20]) for (const off of [false, true]) assert.equal(how(agent(hours, null, { ...clear, off })), 'free at the desk');
 });
-test('a fresh start keeps them at their desk, until they have had nothing to do for an hour', () => {
-  const clear = { message: '', title: null }; assert.equal(at(agent(0.1, null, clear)), 'desk'); assert.equal(at(agent(0.9, null, clear), {}, new Set(['a'])), 'desk'); assert.equal(at(agent(1.1, null, clear)), 'lounge');
-  assert.equal(at(agent(1.1, null, clear), { staffRoomAfterHours: 4 }), 'desk'); assert.equal(classify(agent(0.1, null, clear), config, undefined, now).kind, 'free');
-});
-test('the staff room holds only so many, and whoever has been quiet longest goes home', () => {
-  const crowd = (n) => Array.from({ length: n }, (_, i) => ({ id: `${i}`, place: 'lounge', since: now - i * H })), away = (L) => L.filter((v) => v.place === 'home').map((v) => v.id);
-  const L = [{ id: 'busy', place: 'desk', since: 0 }, ...crowd(9).reverse()]; sendHome(L, {}); assert.deepEqual(away(L).sort(), ['6', '7', '8']); assert.equal(L[0].place, 'desk');
-  const few = crowd(6); sendHome(few, {}); assert.deepEqual(away(few), []); const two = crowd(4); sendHome(two, { staffRoomHolds: 2 }); assert.deepEqual(away(two), ['2', '3']);
+test('a fresh start or a new hire keeps the floor open for a while; someone you cleared and are done with does not', () => {
+  const clear = { message: '', title: null }, open = (...x) => see(...x).fresh; assert.equal(open(agent(0.9, null, clear)), true); assert.equal(open(agent(1.1, null, clear)), false); assert.equal(open(agent(1.1, null, clear), { sleepAfterHours: 4 }), true); assert.equal(open(agent(0.1, null, { ...clear, off: true })), false);
+  const hired = agent(5, null, { ...clear, hired: { at: now - 5 * H } }); assert.equal(open(hired), true); assert.equal(open(hired, {}, new Set(['a'])), false);
 });
 test('nobody on a project looks like someone else there', () => {
   const v = (id, o = {}) => ({ id, workspaceId: 'same', repo: 'alpha', type: 'claude', ...o }), team = []; for (let i = 0; i < 11; i++) { const p = v(`${i}`); team.push({ ch: faceFor(p, team), v: p }); } assert.equal(new Set(team.map((o) => o.ch)).size, 11);
@@ -52,7 +49,7 @@ test('kitchen threads stay in the kitchen', () => {
   assert.equal(at(agent(5, 'decide', { repo: 'scratchpad' })), 'queue');
 });
 test('quiet threads are packed away, unless the project is kept', () => {
-  assert.equal(at(agent(80, 'none')), 'packed'); assert.equal(at(agent(80, 'none', { repo: 'keeper' })), 'lounge'); assert.equal(at(agent(80, 'review', {}, { seenAt: null })), 'desk'); assert.equal(at(agent(24 * 8, 'review', {}, { seenAt: null })), 'packed');
+  assert.equal(at(agent(80, 'none')), 'packed'); assert.equal(how(agent(80, 'none', { repo: 'keeper' })), 'asleep at the desk'); assert.equal(at(agent(80, 'review', {}, { seenAt: null })), 'desk'); assert.equal(at(agent(24 * 8, 'review', {}, { seenAt: null })), 'packed');
   assert.equal(classify(agent(80, 'none'), config, undefined, now).place, 'desk'); // shown again, they are asleep on their own floor
 });
 

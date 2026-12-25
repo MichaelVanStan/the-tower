@@ -103,7 +103,7 @@ const actions = {
     const a = known(b.terminal), n = threads.note(a), at = ideas.find(repos, settings()); if (!at || a.repo !== at.displayName) throw new Error('only an idea can move to a floor'); if (b.project === at.id) throw new Error('choose a project');
     const r = await moving.move(a, b, { office: office(), folder: ideas.folder(settings()), about: threads.about(a), now: () => known(b.terminal) }, orcaIn(180000), () => push()); if (n && !r.stays) lot.settle(a, n.sig); return r; // parked or not, it has been taken up
   },
-  // Clear ends the conversation and keeps the worker, who goes to the staff room or, with `stay`, starts afresh at their desk; leave closes the worker's terminal and keeps the workspace.
+  // Clear ends the conversation and keeps the worker, who stays at their desk; `stay` means that you go on with them right away; leave closes the worker's terminal and keeps the workspace.
   async clear({ terminal, force, stay }) { const a = known(terminal), r = await leaving.clear(a, force === true, stay === true); if (!r.ask) threads.lost(a); return r; },
   unclear: ({ terminal }) => leaving.unclear(known(terminal)),
   async leave({ terminal, force, ch }) { const a = known(terminal), r = await leaving.leave(a, force === true, ch, threads.about(a)); if (!r.ask) threads.lost(a); return r; },

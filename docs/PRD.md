@@ -135,20 +135,20 @@ The top floor is yours, because that is where things get decided. Agents who nee
 - **Your own look.** The three dots on a sign, or the Floors button: name, color, furniture, logo, star, never pack away, or no floor. Changes show in the tower while you choose. There are 25 rooms, shown as small pictures: lab, bank, newsroom, garage, shop, clinic, classroom, greenhouse, gym, film set, law office, warehouse, beach and more.
 - **Quiet floors fold** to a strip with the name and whoever is asleep. Quiet means nobody working, nothing waiting for you, nothing finished in the last hour and nobody walking there. It opens when something happens, when someone is dropped on it, or when you click it. One floor at a time stays open by hand. Projects keep their order, so nothing jumps around.
 - **The penthouse stays in view** while the rest scrolls, and still takes clicks and drags.
-- **Desks are for open work.** Whoever is in the staff room keeps no desk, so the others close up. Their project keeps its floor, folded if nobody else is there, and its sign says how many are in the staff room.
-- **Another look for the whole tower.** A folder with pictures and colors, in the private folder or in the project, chosen in the panel. It changes the building, the penthouse, the kitchen, the staff room, furniture, people and the city; floors keep their project's color. Whatever a pack leaves out stays as in the original, and nothing in it is ever run. A space station and a medieval castle come with the tower; people keep their faces and change clothes. Names stay the same in every look (penthouse, kitchen, staff room), so nobody has to learn them again. See [packs.md](packs.md).
+- **Everyone has a desk,** also whoever has nothing open. Nobody leaves the picture because a room is full; only threads that are packed away do.
+- **Another look for the whole tower.** A folder with pictures and colors, in the private folder or in the project, chosen in the panel. It changes the building, the penthouse, the kitchen, furniture, people and the city; floors keep their project's color. Whatever a pack leaves out stays as in the original, and nothing in it is ever run. A space station and a medieval castle come with the tower; people keep their faces and change clothes. Names stay the same in every look (penthouse, kitchen), so nobody has to learn them again. See [packs.md](packs.md).
 - **Later:** separate buildings for work, clients and personal, once there are 20 or more active projects.
 
 ## One project. **Built**
 
-- **A room for each idea.** With one project, floors by project would leave a single floor. So each workspace is a room, and each thread in the main folder too. Everything else works the same: the queue, folding, looks, the staff room.
+- **A room for each idea.** With one project, floors by project would leave a single floor. So each workspace is a room, and each thread in the main folder too. Everything else works the same: the queue, folding, looks, sleeping.
 - **Names follow the work.** A room is called after its workspace, or its thread in the main folder, until you name it yourself. It keeps its color and its place.
-- **Someone cleared leaves the room** and waits in the staff room in the project's own colors. The room goes when nobody is left in it, and has the same look if it comes back.
+- **Someone cleared keeps their room** until you let them go. The room goes when nobody is left in it, and has the same look if it comes back.
 - **Either way at any time.** Show, in the side panel, puts one of several projects in the whole tower and says how many threads need you elsewhere. Ideas stay in the kitchen in every view.
 
 ## The kitchen. **Built**
 
-The kitchen is for everyone without a project. Loose threads and ideas sit at its tables. Free agents stand by the counter, ready to be hired. It has its own floor just above the staff room, and never folds.
+The kitchen is for everyone without a project. Loose threads and ideas sit at its tables. Free agents stand by the counter, ready to be hired. It is the ground floor, with the street door, and never folds. When there are more threads than chairs, people sit closer together.
 
 - Someone taken off a project joins the free agents and keeps their face, also after a reload. The kitchen holds eight; after that, whoever waited longest leaves.
 - Drag a free agent to a floor to hire them, or to the street door to send them away.
@@ -164,13 +164,13 @@ The kitchen is for everyone without a project. Loose threads and ideas sit at it
 - The idea's thread closes only after the new worker has started, and only if its conversation can be brought back. If the start fails, everything stays as it was.
 - An idea that is still working moves when it has stopped.
 
-## The staff room. **Built**
+## Asleep at the desk. **Built**
 
-The ground floor, with the street door. It is for people who are on a project and have nothing open: nothing you need to answer, read or come back to, no background job, and no activity for an hour. They keep their shirt and their conversation. Send one a message and they go back to a desk. Workers you cleared wait here too.
+Someone with nothing open falls asleep at their desk, snoring: nothing you need to answer, read or come back to, no background job, and no activity for an hour (`sleepAfterHours`). Nothing is closed. Asleep means that there is a conversation here, on hold, for example because you are waiting for something yourself. A message wakes them.
 
-**It holds six** (`staffRoomHolds`). After that, whoever has been quiet longest goes home: out of the street door and out of the picture. Nothing is closed. They stay in the lists beside the tower, their floor's sign says how many are at home, and they walk back in when there is something for them.
+**You decide who stays.** Until they are packed away after 3 quiet days, sleepers stay in view, so they are a reminder to go on, start a new thread, clear or let go. Someone you cleared has nothing to sleep on: they sit there awake, ready for new work.
 
-They pass the time on the couch, at the ping-pong table, the arcade machine, the treadmill or the coffee bar, and everyone keeps their place until they get work. A narrow window shows less furniture.
+Until December 2026 they went to a staff room on the ground floor. It held six, and everyone after that went home and out of sight, so threads got lost.
 
 ## Faces. **Built**
 
@@ -179,8 +179,8 @@ There are eleven people, and everyone on a project wears the same shirt. So a fa
 ## Clearing and letting go. **Built**
 
 - **Done** ticks off what a thread wants from you. The conversation stays.
-- **New thread** ends the conversation and starts over with the same person at the same desk. The window stays open for your first message, and what you had typed is still in the box. Sending `/clear` does the same, and so does typing it in the terminal or in Orca. If nothing comes for an hour, they go to the staff room like anyone else. Undo brings the conversation back.
-- **Clear** ends the conversation and keeps the worker on the project. They wait in the staff room for new work. Undo brings the conversation back.
+- **New thread** ends the conversation and starts over with the same person at the same desk. The window stays open for your first message, and what you had typed is still in the box. Sending `/clear` does the same, and so does typing it in the terminal or in Orca. If nothing comes for an hour, their floor may fold. Undo brings the conversation back.
+- **Clear** ends the conversation and keeps the worker on the project. The window closes, and they wait at their desk for new work. Undo brings the conversation back.
 - **Let go** closes the worker's session. They leave by the street door. The workspace, its files and its branch stay in Orca. You can also drag someone to the door.
 - **Drag someone outside the building** to take them off their project. They parachute down in a plain shirt and walk to the kitchen as a free agent, and their desk goes. An agent can't move between projects, because its session runs inside one workspace, so this closes the session just as Let go does. Undo sends the same person back with their conversation. If you are asked first and do nothing, they walk back to their desk.
 - **Manage workers (M)** lists everyone, quietest first, to let go or clear several at once. "Let go earlier" there brings people back with their conversation.

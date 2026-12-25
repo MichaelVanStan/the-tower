@@ -2,6 +2,7 @@
 
 ## Next
 
+- Whoever has nothing open now sleeps at their own desk, snoring, until you send something, clear them or let them go. The staff room is gone, and so is its limit of six: after that people went home, and their threads were easy to forget. The kitchen is the ground floor now. Threads are still packed away after 3 quiet days. `sleepAfterHours` is 1 instead of 12; `staffRoomAfterHours` and `staffRoomHolds` no longer do anything.
 - Looks for the whole tower. Choose **Look** in the panel: a space station, a medieval castle, or the original. Add your own as a folder with pictures and colors; `docs/packs.md` says how.
 - Twelve more rooms for a floor: clinic, classroom, greenhouse, garage, shop, gym, film set, law office, warehouse, space mission, castle and beach. You now choose a room by its picture. Floors you already have keep theirs.
 - Web addresses in the conversation are links. They open in a new tab.
