@@ -96,7 +96,7 @@ It worked when `node launch.mjs` ends with `The tower is open at http://localhos
 `node launch.mjs check` lists the projects Orca knows, and the sign, color and furniture the tower picked for each. Just after the first start that takes a few seconds, so run it again if it says so. Use those as your suggestions. Ask everything in one message, so that "yes to all" is a good answer:
 
 1. **Projects.** Which ones do they work on? Suggest what Orca already has, and ask for the folder of any that is missing. One project is fine too: the tower then shows a room for each idea in it, instead of a floor for each project.
-2. **Looks.** Do they want another name, color or furniture for a project? Which one comes first? Name a few kinds of furniture that fit their work, from `public/themes.js`. With many projects, ask only about the two or three they use most.
+2. **Looks.** Do they want another name, color or furniture for a project? Which one comes first? Name a few kinds of furniture that fit their work, from `public/themes.js`. With many projects, ask only about the two or three they use most. The whole tower can also look different: the folders in `public/packs/` are the choices beside the original.
 3. **Starting by itself.** Should the tower open when they sign in to the computer? Orca opens too.
 4. **Talking instead of typing.** This is optional. It downloads about 2 GB, or 3.5 GB with an NVIDIA card, and needs Python 3.10 to 3.14. Suggest no, unless they like to dictate.
 
@@ -115,6 +115,7 @@ Then write `private/settings.json`, with only what they chose. If the file is th
 - The name of each room, here `corner-bakery`, is the project's name in Orca, exactly as `node launch.mjs check` shows it.
 - `theme` is the furniture: a name from `public/themes.js`, written as `check` shows it, such as `lab`. Without one, the tower picks it from the project's name. `logo` is a name from `public/logos.js`. `star` puts a project first.
 - Dark or strong colors work best, because the text on them is white: red `#8b2e2a`, orange `#c2571f`, green `#2f9e63`, teal `#1f9fb5`, blue `#2f7fd6`, purple `#8b5cf6`, pink `#d0528f`, gray `#64748b`. Choose one that no other project has.
+- A look for the whole tower goes at the top, beside `"rooms"`: `"look": "FOLDER"`, with the name of its folder in `public/packs/`. They can also switch it in the page, under **Look**.
 - "Settings" in `README.md` has everything else, such as `animations`, `quickReplies` and `afterReply`. Offer these only if they ask.
 - List only the projects they want to change, and give each its `label`, `color` and `theme`, also the ones that stay as they are. For a project you list, what you leave out becomes plain instead of what the tower picked.
 - Your settings win over what the tower picked by itself. What the person changes in the page, with the three dots on a sign, wins over both.
