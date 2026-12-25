@@ -6,7 +6,7 @@ A pixel-art view of every coding agent you run in [Orca](https://github.com/stab
 
 Click someone to read what they did, answer, or type in their terminal. Orca stays the engine; this page reads its state and sends your replies.
 
-![A thread, with your last message on top and what the agent needs below](docs/pictures/thread.png)
+![A thread: your last message on top, the key points, and each question with its answers above the reply box](docs/pictures/thread.png)
 
 ## Start
 
@@ -81,6 +81,8 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 
 W new worker, N next, O reopen the last thread, Escape snap back, F full screen, T conversation or terminal, D done, L later, R reply, M manage workers, tap ` to talk and tap it again to stop. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back. Q opens and closes your last message. Click the terminal to type in it; Escape still snaps back, and "Send Esc to agent" passes one on. Paste a picture, or press Alt+V (Option+V on a Mac), in a reply, a new worker's task or the terminal.
 
+**What it needs from you** is listed above the reply box: each question, each thing only you can do, and optional offers, wherever they are in the message. Press an answer to put it in your reply, and press a question to see it marked in the message. A long answer starts with a few key points, "In short". Claude Haiku picks these out a few seconds after an agent finishes, so check the message itself before a decision that matters.
+
 **Your last message** stays at the top of every thread you open, above the conversation and the terminal. A short one, like "yes", also shows what it was an answer to. Open it for the whole message and what you said before it. For Claude it comes from Claude Code's own history on this computer; for other agents, Orca keeps only the start of it.
 
 **Ideas** need no project. Click a free agent in the kitchen, say what the idea is, and they sit down at a table and start. All ideas share one folder, `~/kitchen-ideas`, which is made and added to Orca the first time. If Claude does not trust that folder yet, it asks once, in the first idea's terminal.
@@ -114,11 +116,11 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 
 - `server.mjs`: the bridge between Orca and the page. `orca.mjs` finds Orca's command, `private.mjs` reads your private area.
 - `launch.mjs`: starts, stops and opens the tower, and starts it when you sign in. `lock.mjs`: the key.
-- `threads.mjs`, `triage.mjs`: what each thread needs and what you did about it.
+- `threads.mjs`, `triage.mjs`: what each thread needs, its questions and key points, and what you did about it.
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
 - `rooms.mjs`: gives new projects their look, once, and keeps your changes. `ideas.mjs`: the folder for ideas.
-- `asked.mjs`: what you last said in a thread, and what it was an answer to.
-- `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
+- `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
+- `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
 - `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions.
 - `npm test` runs the tests against a stand-in for Orca, so it never touches your agents.
