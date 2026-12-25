@@ -116,6 +116,7 @@ Then write `private/settings.json`, with only what they chose. If the file is th
 - `theme` is the furniture: a name from `public/themes.js`. Without one, the tower picks it from the project's name. `logo` is a name from `public/logos.js`. `star` puts a project first.
 - Dark or strong colors work best, because the text on them is white: red `#8b2e2a`, orange `#c2571f`, green `#2f9e63`, teal `#1f9fb5`, blue `#2f7fd6`, purple `#8b5cf6`, pink `#d0528f`, gray `#64748b`.
 - "Settings" in `README.md` has everything else, such as `animations`, `quickReplies` and `afterReply`. Offer these only if they ask.
+- List only the projects they want to change, and give each its `label`, `color` and `theme`, also the ones that stay as they are. For a project you list, what you leave out becomes plain instead of what the tower picked.
 - Your settings win over what the tower picked by itself. What the person changes in the page, with the three dots on a sign, wins over both.
 
 Run `node launch.mjs check` again. It shows each project as it looks now, and says which name, color or furniture it does not know. The page follows within seconds.
