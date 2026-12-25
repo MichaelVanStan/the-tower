@@ -89,6 +89,8 @@ W new worker, N next, O reopen the last thread, Escape snap back, F full screen,
 
 **Ideas** need no project. Click a free agent in the kitchen, say what the idea is, and they sit down at a table and start. All ideas share one folder, `~/kitchen-ideas`, which is made and added to Orca the first time. If Claude does not trust that folder yet, it asks once, in the first idea's terminal.
 
+**When an idea turns into work,** press "Move to a floor" in its thread, or drag its person to a floor. An agent can't change project, so a new worker starts there and takes over. They get what you want done, a summary by Claude Haiku, the whole conversation as a file, and the places of the idea's files, which stay where they are. The idea's thread closes once the new worker has started, and you can bring it back.
+
 **Who is where.** The penthouse has everyone who needs you, for as long as it takes. Desks have whoever is working, or has something for you to read. The staff room has project staff with nothing open for an hour; send one a message and they go back to a desk. The kitchen has everyone without a project: ideas and loose threads at the tables, and free agents to click for an idea or drag to a floor.
 
 **Floors** are automatic. A project Orca knows gets a floor when its first thread starts, with a name, color and furniture picked from its name. Change them with the three dots on its sign, or the Floors button. A floor where nothing is going on folds to a strip; click it to open or fold it. When the tower is taller than the window, the penthouse stays in view.
@@ -120,7 +122,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `launch.mjs`: starts, stops and opens the tower, and starts it when you sign in. `lock.mjs`: the key.
 - `threads.mjs`, `triage.mjs`: what each thread needs, its questions and key points, and what you did about it.
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
-- `rooms.mjs`: gives new projects their look, once, and keeps your changes. `ideas.mjs`: the folder for ideas.
+- `rooms.mjs`: gives new projects their look, once, and keeps your changes. `ideas.mjs`: the folder for ideas. `moving.mjs`: what a new worker gets when an idea moves to a floor.
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
 - `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.

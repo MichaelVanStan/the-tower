@@ -129,7 +129,14 @@ The kitchen is for everyone without a project. Loose threads and ideas sit at it
 
 - **Ideas.** Click a free agent, type or say the idea, and they sit down at a table and start, with no project to choose. You can still pick one. All ideas share one folder outside your projects, and each keeps its files in a folder of its own inside it.
 
-**Proposed next:** when an idea turns into real work, move it to a floor. The session can't move, so this would start a new worker there with a summary and the idea's files.
+**An idea that turns into work moves to a floor.** Press "Move to a floor" in its thread, or drag its person to a floor, and say what they should do there. An agent's session can't change project, so a new worker starts there with the same face and takes the idea over.
+
+- The new worker gets your words first, then a short summary (the goal, what is decided, made and still open), the last answer, and where to find the whole conversation and the idea's files. Without a summary, your own last messages take its place.
+- If you say nothing, they read up, tell you their plan and wait. Nothing is built by accident.
+- The files stay in the ideas folder. The new worker copies what belongs in the project, so nothing lands in a project's Git history that you did not ask for.
+- You choose the project, unless there is only one or you dropped them on a floor. The tower does not guess, because a wrong guess starts work in the wrong place.
+- The idea's thread closes only after the new worker has started, and only if its conversation can be brought back. If the start fails, everything stays as it was.
+- An idea that is still working moves when it has stopped.
 
 ## The staff room. **Built**
 
@@ -192,5 +199,5 @@ The shared code names nobody's projects. Your settings, logos, thread notes, hir
 
 ## Order of work
 
-1. **Next:** the follow-up list, moving an idea to a floor, and alerts.
+1. **Next:** the follow-up list and alerts.
 2. **Later:** theme packs, agents outside Orca, dates found for you, spoken commands, sorting tuned from your corrections.

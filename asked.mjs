@@ -22,7 +22,7 @@ export function trailingQuestion(text) {
 }
 const point = (said) => { if (!said) return null; const L = said.trim().split('\n').filter((l) => l.trim()), last = L.findLast((l) => !/^\s*([-*|]|\d+\.)\s/.test(l)) ?? L.at(-1); return (trailingQuestion(said) ?? flat(last.replace(/[*_`#]/g, ''))).slice(0, 400); };
 const MACHINE = /^(<(local-command|task-notification|system-reminder|cross-session|bash-|command-)|\[Request interrupted|\[Cross-session|You have \d+ orchestration message)/;
-function typed(j) { // your words in one line of history, or null
+export function typed(j) { // your words in one line of history, or null
   if (j.isMeta || j.isSidechain || j.isCompactSummary || (j.origin && j.origin.kind !== 'human')) return null;
   const c = j.type === 'attachment' ? j.attachment?.type === 'queued_command' && !j.attachment.isMeta ? j.attachment.prompt : null : j.message?.content;
   const t = (typeof c === 'string' ? c : Array.isArray(c) && !c.some((x) => x.type === 'tool_result') ? c.filter((x) => x.type === 'text').map((x) => x.text).join('\n') : '').trim();
