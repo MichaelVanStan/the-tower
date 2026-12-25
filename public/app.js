@@ -6,6 +6,7 @@ import { LOGOS } from './logos.js';
 import { classify, live, inKitchen } from './where.js';
 import { Bench } from './bench.js';
 import { mode, split, isRoom } from './one.js';
+import { opens, stacked, usual, keep, drag } from './split.js';
 const $ = (s, r = document) => r.querySelector(s), PASTE = $('meta[name=office-system]').content === 'win32' ? '\x1bv' : '\x16', /* how agents take a picture from the clipboard: Alt+V on Windows, Ctrl+V elsewhere */ isDemo = new URLSearchParams(location.search).has('demo');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const span = (ms) => { const m = Math.max(0, ms / 6e4); return m < 1 ? 'a moment' : m < 60 ? `${m | 0} min` : m < 2880 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} days`; };
@@ -99,15 +100,15 @@ function md(src) {
       for (const l of L) { const li = l.match(/^\s*(?:([-*])|(\d+)\.)\s+(.*)/), h = l.match(/^#+\s+(.*)/); if (li) { const t = li[1] ? 'ul' : 'ol'; if (tag !== t) { close(); out += t === 'ol' ? `<ol start="${li[2]}">` : '<ul>'; tag = t; } out += `<li>${inline(li[3])}</li>`; } else { close(); out += h ? `<h3>${inline(h[1])}</h3>` : `<p>${inline(l)}</p>`; } } close(); return out; }).join(''); }).join('');
 }
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`tower.${k}`); localStorage.setItem(`tower.${k}`, v); } catch { return null; } };
-const desk = $('#desk'), scrim = $('#scrim'), pane = { talk: $('#talk'), term: $('#term') }, afterMode = () => pref('after') ?? config.afterReply ?? 'close';
-let last = null, full = pref('full') === '1', both = false, convo = null, convoKey = '', scrolled = false, termTimer = null, typeOn = false, keys = [], keysBusy = false, needSig = '', chipSig = '';
-const shows = (p) => both || tab === p;
+const desk = $('#desk'), divider = $('#divider'), scrim = $('#scrim'), pane = { talk: $('#talk'), term: $('#term') }, afterMode = () => pref('after') ?? config.afterReply ?? 'close';
+let last = null, full = pref('full') === '1', alone = 'talk', convo = null, convoKey = '', scrolled = false, termTimer = null, typeOn = false, keys = [], keysBusy = false, needSig = '', chipSig = '';
+const shows = (p) => tab === 'both' || tab === p, tabKey = () => full ? 'tabfull' : 'tab', opening = (v) => opens({ full, saved: pref(tabKey()), blocked: v?.kind === 'blocked' });
 
 function select(id) {
   const was = sel, v = find(id); if (v?.kind === 'starting') return toast(`${v.workspace} is still being set up`); if (holding && id !== was) talk(false); if (was) drafts.set(was, $('#msg').value); clearTimeout(seenTimer); typeInto(false); if (id !== was) { shown = want = null; moved = lost = false; asks = []; askKey = askSig = ''; askOf = null; } $('#laters').hidden = true;
   if (!v) { sel = tower.sel = null; if (was) { last = was; shrink(was); } return home(); }
   sel = tower.sel = id; if (id === was) return desk.focus({ preventScroll: true });
-  tab = v.kind === 'blocked' ? 'term' : pref('tab') ?? 'talk'; convo = null; convoKey = ''; needSig = chipSig = null; scrolled = false; pinned = true; pane.term.textContent = 'Reading the terminal…'; delete pane.term.dataset.on; pane.talk.innerHTML = '';
+  tab = opening(v); convo = null; convoKey = ''; needSig = chipSig = null; scrolled = false; pinned = true; pane.term.textContent = 'Reading the terminal…'; delete pane.term.dataset.on; pane.talk.innerHTML = '';
   put($('#msg'), drafts.get(id) ?? ''); $('#after').value = afterMode(); scrim.hidden = false; scrim.classList.remove('leaving'); face($('#face'), v); layout(); refresh(); home();
   if (!was) fly(id, false); desk.focus({ preventScroll: true });
   if (v.note && !v.seen) seenTimer = setTimeout(() => call('mark', { terminal: v.terminal, what: 'seen' }).catch(() => {}), 1500);
@@ -120,10 +121,25 @@ function fly(id, out) {
 }
 function shrink(id) { const done = () => { if (!sel) { scrim.hidden = true; scrim.classList.remove('leaving'); } }, a = fly(id, true); scrim.classList.add('leaving'); if (a) a.onfinish = a.oncancel = done; else done(); document.activeElement?.blur?.(); }
 function layout() {
-  both = full && innerWidth >= 1300; scrim.classList.toggle('full', full); document.body.classList.toggle('deskfull', full && !!sel); desk.classList.toggle('both', both); $('#full').textContent = full ? 'Smaller (F)' : 'Full screen (F)';
-  pane.talk.hidden = !shows('talk'); $('#termbox').hidden = !shows('term'); $('#tabs').hidden = both; desk.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab)); if (!shows('term')) typeInto(false); fit(); watchTerm();
+  const both = tab === 'both'; if (!both) alone = tab; scrim.classList.toggle('full', full); document.body.classList.toggle('deskfull', full && !!sel); desk.classList.toggle('both', both); desk.classList.toggle('stack', both && stacked(desk.clientWidth)); $('#full').textContent = full ? 'Smaller (F)' : 'Full screen (F)';
+  pane.talk.hidden = !shows('talk'); $('#termbox').hidden = !shows('term'); divider.hidden = !both; desk.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab)); if (!shows('term')) typeInto(false); share(); watchTerm();
 }
-const setFull = (on) => { full = on; pref('full', on ? '1' : '0'); layout(); place2(); }, setTab = (t) => { tab = t; pref('tab', t); layout(); place2(); };
+const setFull = (on) => { full = on; pref('full', on ? '1' : '0'); tab = opening(find(sel)); layout(); place2(); }, setTab = (t) => { tab = t; pref(tabKey(), t); layout(); place2(); };
+// The divider between them. Side by side and above each other each keep their own split, and a hidden side comes back at the size it had.
+const stack = () => desk.classList.contains('stack'), splitKey = () => stack() ? 'splitstack' : 'split', space = () => stack() ? $('#views').clientHeight : $('#views').clientWidth;
+function share(hide, part = keep(pref(splitKey()), space(), stack())) {
+  const views = $('#views'), p = hide === 'talk' ? 0 : hide === 'term' ? 1 : part; views.style.setProperty('--talk', `${p}fr`); views.style.setProperty('--term', `${1 - p}fr`); pane.talk.style.visibility = hide === 'talk' ? 'hidden' : ''; $('#termbox').style.visibility = hide === 'term' ? 'hidden' : '';
+  divider.setAttribute('aria-orientation', stack() ? 'horizontal' : 'vertical'); divider.setAttribute('aria-valuenow', Math.round(p * 100)); fit(); place2();
+}
+const resplit = (part) => { pref(splitKey(), part); share(); };
+let held = null; // while you drag: where it would land
+divider.addEventListener('mousedown', (e) => e.preventDefault()); // the keys stay where they were, also when you are typing in the terminal
+divider.addEventListener('pointerdown', (e) => { if (e.button) return; divider.setPointerCapture(e.pointerId); divider.classList.add('held'); held = {}; });
+divider.addEventListener('pointermove', (e) => { if (!held) return; const r = $('#views').getBoundingClientRect(); held = drag(stack() ? e.clientY - r.top : e.clientX - r.left, space(), stack()); share(held.hide, held.part); });
+divider.addEventListener('pointerup', () => { const h = held; held = null; if (!h?.part || !sel) return; /* Esc closed the thread halfway */ if (h.hide) { share(); setTab(h.hide === 'talk' ? 'term' : 'talk'); } else resplit(h.part); });
+divider.addEventListener('lostpointercapture', () => { divider.classList.remove('held'); if (held) { held = null; share(); } });
+divider.addEventListener('dblclick', () => resplit(usual(stack())));
+divider.addEventListener('keydown', (e) => { const by = { ArrowLeft: -.05, ArrowUp: -.05, ArrowRight: .05, ArrowDown: .05 }[e.key]; if (!by) return; e.preventDefault(); resplit(keep(keep(pref(splitKey()), space(), stack()) + by, space(), stack())); });
 
 function refresh() {
   const v = find(sel); if (!v) return; const n = v.note, q = line(), i = q.findIndex((x) => x.id === sel), idle = !['working', 'starting', 'free'].includes(v.kind);
@@ -233,7 +249,7 @@ addEventListener('paste', (e) => {
   if (img) { e.preventDefault(); addPicture(img); }
 });
 
-async function act(name, body) { try { await call(name, { terminal: find(sel).terminal, ...body }); return true; } catch (e) { if (e.code === 'agent_prompt_blocked' && sel) { tab = 'term'; layout(); } toast(`Failed: ${e.message}`); return false; } }
+async function act(name, body) { try { await call(name, { terminal: find(sel).terminal, ...body }); return true; } catch (e) { if (e.code === 'agent_prompt_blocked' && sel && !shows('term')) { tab = 'term'; layout(); } toast(`Failed: ${e.message}`); return false; } }
 let toastTimer; function toast(text, undo, name = 'Undo') { const t = $('#toast'); clearTimeout(toastTimer); t.hidden = false; t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="link">${name}</button>` : ''}`; if (undo) $('button', t).onclick = () => { undo(); t.hidden = true; }; toastTimer = setTimeout(() => { t.hidden = true; }, undo ? 25000 : 7000); }
 const moveOn = (id) => afterMode() === 'next' ? next(id) : select(null);
 async function tick(v) { try { await call('mark', { terminal: v.terminal, what: 'done' }); toast(`Done: ${place(v)}`, () => call('mark', { terminal: v.terminal, what: 'reopen' })); if (sel === v.id) moveOn(v.id); } catch (e) { toast(`Failed: ${e.message}`); } }
@@ -248,7 +264,7 @@ $('#after').onchange = (e) => { pref('after', e.target.value); desk.focus({ prev
 desk.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
 $('#msg').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 for (const mic of [$('#mic'), $('#hiremic')]) mic.onclick = () => talk(!holding);
-scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) select(null); else if (typeOn && !$('#termbox').contains(e.target)) typeInto(false); });
+scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) select(null); else if (typeOn && !e.target.closest('#termbox,#divider')) typeInto(false); });
 desk.addEventListener('click', (e) => { if (e.detail && !typeOn && document.activeElement?.tagName === 'BUTTON') desk.focus({ preventScroll: true }); }); // so the letter keys work again
 addEventListener('resize', () => sel && layout());
 
@@ -389,7 +405,7 @@ $('#task').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isCom
 const typing = (e) => /TEXTAREA|INPUT|SELECT/.test(e.target.tagName);
 addEventListener('keydown', (e) => { if (typeOn && e.key !== 'Escape' && !(holding && e.key === '`')) return termKey(e); if (e.key === 'Escape' && (tower.cancelDrag() || hiring)) return closeHire(); if (e.key === 'Escape' && closeRoom()) return; if (e.key === 'Escape' && !$('#laters').hidden) { $('#laters').hidden = true; return; } if (e.key === 'Escape' && sel) return select(null); if (e.key === 'Escape' && managing) return manage(false); if (e.code === 'KeyV' && e.altKey && !e.ctrlKey && !e.metaKey && (sel || hiring)) { e.preventDefault(); if (!e.repeat) clipPicture(); return; } if ((e.code === 'Backquote' || e.key === '`') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (sel || hiring) && (holding || !typing(e) || !e.target.value)) { e.preventDefault(); if (!e.repeat) talk(!holding); return; } // in a box with words in it, ` is just a character
   if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
-  if (e.repeat) return; if (k === 'w' && !sel) { e.preventDefault(); return openHire({}); } if (hiring || !$('#room').hidden) return; if (k === 'm' && !sel) return manage(!managing); if (k === 'n') next(); if (k === 'o' && !sel && find(last)) select(last); if (!sel) return; if (k === 'f') setFull(!full); if (k === 'q') showAsked(!askOpen); if (k === 't' && !both) setTab(tab === 'talk' ? 'term' : 'talk'); if (k === 'd') finish('done'); if (k === 'l') laterMenu(); if (k === 'r') { e.preventDefault(); $('#msg').focus(); } });
+  if (e.repeat) return; if (k === 'w' && !sel) { e.preventDefault(); return openHire({}); } if (hiring || !$('#room').hidden) return; if (k === 'm' && !sel) return manage(!managing); if (k === 'n') next(); if (k === 'o' && !sel && find(last)) select(last); if (!sel) return; if (k === 'f') setFull(!full); if (k === 'q') showAsked(!askOpen); if (k === 't') setTab(tab === 'term' ? 'talk' : 'term'); if (k === 'b') setTab(tab === 'both' ? alone : 'both'); if (k === 'd') finish('done'); if (k === 'l') laterMenu(); if (k === 'r') { e.preventDefault(); $('#msg').focus(); } });
 
 const notice = (t) => { $('#notice').hidden = !t; $('#notice').textContent = t ?? ''; };
 await tower.load(); try { if (!isDemo) tower.pool = new Bench(JSON.parse(pref('bench'))); } catch { /* start with new faces */ }

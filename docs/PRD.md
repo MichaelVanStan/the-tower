@@ -165,7 +165,8 @@ A thread opens as a large window over the tower, with your list still beside it.
 - **Your last message** stays at the top of both views, in one or two lines, because an answer makes little sense without its question. A short reply also shows what it answered. Q or the link opens the whole message and the few before it, and the choice is remembered.
 - **Terminal** is the agent's real screen, with the type sized so its full width fits. Click it and your keys go straight to it, pasted text and pictures included. What you type shows at once, and Claude's own suggestion is dimmed so it does not look typed.
 - **Pictures.** Paste one or press Alt+V in a reply or a new worker's task. You see a thumbnail; the agent gets the file's path.
-- **Full screen** (F) shows both side by side.
+- **Conversation, Both or Terminal** are the three buttons at the top (T switches between the two, B shows both). Both fits any window: side by side, or above each other when it is narrow. Drag the divider for more of either, or to an edge to hide that side.
+- **Full screen** (F) starts with both. It remembers its own choice, apart from the smaller window.
 - **Snap back** (Esc) shrinks the window into the agent, even while you are typing in its terminal. "Send Esc to agent" is a button, so closing the window can't interrupt anyone. An unsent reply is kept and marked on the thread in the panel. O reopens the last thread.
 
 After you send, the window snaps back. You can choose "Open the next one" to run through the line without stopping, or "Stay here". Done and Later follow the same choice, except that "Stay here" still closes a finished thread. N opens the next one at any time.
