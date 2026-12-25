@@ -38,7 +38,7 @@ You are setting up The Tower for someone who may never have used a terminal. It 
 - Their choices go in `private/` inside the tower's folder, which git ignores. Don't change any other file to customize it, or updates will clash.
 - `private/key` and the link that `npm start` prints open the tower to whoever has them. Don't print them, repeat them or put them in a file. `node launch.mjs` lets the browser in without showing either.
 - Don't put the tower on a network, behind a tunnel or on a server. It can type into their agents.
-- `node launch.mjs check`, in the tower's folder, says what is set up and what is not. It only reads, so run it whenever you want to be sure. Lines that start with LOOK need something from you.
+- `node launch.mjs check`, in the tower's folder, says what is set up and what is not. It changes nothing, so run it whenever you want to be sure. Lines that start with LOOK need something from you.
 - Check each step by its result before the next one. If a step fails twice, stop, say what happened in plain words, and suggest what to do.
 
 ### 1. See what is there
@@ -51,8 +51,8 @@ You are setting up The Tower for someone who may never have used a terminal. It 
 
 - Orca can also be downloaded from https://orca.dev/download on every system. On a Mac, use the full name above: plain `orca` in Homebrew is another program.
 - A terminal that was open before an install does not see the new command. Use its full path, or a new terminal.
-- They also need an agent that Orca can start, such as Claude Code. You may be one yourself.
-- Is there a tower already? If `http://localhost:4317` answers with a page titled "The Tower", ask where its folder is and go on with that one. Don't stop it, and don't set up a second one.
+- They also need an agent that Orca can start, such as Claude Code. You may be one yourself. Later, `node launch.mjs check` says which ones Orca found.
+- Is there a tower already? Look for a folder `the-tower` in their home folder, and for a page titled "The Tower" at `http://localhost:4317`. If the folder is there, go on with that one. If only the page is, ask whether they set it up before. If so, find its folder with them and use it. If it isn't theirs, leave it alone and give the new one another port in step 3.
 
 Orca's command is often not on the PATH. Look here before you decide Orca is missing:
 
@@ -64,38 +64,38 @@ Below, `orca` means the one you found. If it is somewhere else, set `ORCA_BIN` t
 
 ### 2. Open Orca
 
-Run `orca status --json`. If `app.running` is not `true`, run `orca open` and look again. Go on when `runtime.reachable` is `true` too. The rest of that answer doesn't matter.
+Run `orca status --json`. Under `result`, if `app.running` is not `true`, run `orca open` and look again. Go on when `runtime.reachable` is `true` too. The rest of that answer doesn't matter.
 
 The first time, Orca asks for access to their home folder and offers to take over their agent settings. Only they can click that, so say what to expect and wait.
 
 ### 3. Get the tower and start it
 
-Before it runs for the first time, tell them this and wait for their answer:
-
-> If you have Claude Code, the tower uses it to sort what your agents say. For that, a thread's title, the last thing you asked and the agent's last message go to Claude, through your own login and within its limits. When you move an idea to a project, its conversation goes too, for a summary. The tower itself sends nothing else anywhere. Is that all right?
-
-If not, put `"askClaude": false` in `private/settings.json` before you start it (step 5 shows the file). The tower then sorts by a simple rule: whether a message ends with a question.
-
-Put it in their home folder. Avoid folders that OneDrive, iCloud or Dropbox copies, because `private/` holds a key.
+Put it in their home folder. Avoid folders that OneDrive, iCloud or Dropbox copies, because `private/` will hold a key.
 
     git clone https://github.com/MichaelVanStan/the-tower ~/the-tower
     cd ~/the-tower
-    node launch.mjs
-    node launch.mjs check
 
 If they gave you the address of their own copy, clone that instead. If the folder is already there, this is an update or a second try: keep it, and see "Later" below.
+
+**Don't start it yet.** First tell them this and wait for their answer:
+
+> If you have Claude Code, the tower uses it to sort what your agents say. For that, a thread's title, the last thing you asked and the agent's last message go to Claude, through your own login and within its limits. When you move an idea to a project, its conversation goes too, for a summary. The tower itself sends nothing else anywhere. Is that all right?
+
+If not, make the folder `private` and in it the file `settings.json` with `{ "askClaude": false }`. The tower then sorts by a simple rule: whether a message ends with a question. Then start it:
+
+    node launch.mjs
 
 It worked when `node launch.mjs` ends with `The tower is open at http://localhost:4317`. Their browser opens it, and it keeps running after you are done.
 
 - **Your commands run in a sandbox:** the tower has to keep running afterwards and reach Orca, so ask to run this one outside it.
-- **"Something else is using port 4317":** if it is not a tower of theirs, put `"port": 4318` in `private/settings.json` and start again. It is remembered. To change the port of a tower that runs, stop it first.
+- **"Something else is using port 4317":** if it is not a tower of theirs, add `"port": 4318` to `private/settings.json` and start again. It is remembered. To change the port of a tower that runs, stop it first.
 - **PowerShell refuses `npm`:** use `node launch.mjs` with `stop`, `restart` or `startup` instead of `npm run ...`. It is the same thing.
 
 ### 4. Ask what they want
 
-`node launch.mjs check` lists the projects Orca knows, and the sign, color and furniture the tower picked for each. Use those as your suggestions. Ask everything in one message, so that "yes to all" is a good answer:
+`node launch.mjs check` lists the projects Orca knows, and the sign, color and furniture the tower picked for each. Just after the first start that takes a few seconds, so run it again if it says so. Use those as your suggestions. Ask everything in one message, so that "yes to all" is a good answer:
 
-1. **Projects.** Which ones do they work on, and in which folders? Suggest what Orca already has. One project is fine: then each idea gets a room instead of each project a floor.
+1. **Projects.** Which ones do they work on? Suggest what Orca already has, and ask for the folder of any that is missing. One project is fine too: the tower then shows a room for each idea in it, instead of a floor for each project.
 2. **Looks.** Do they want another name, color or furniture for a project? Which one comes first? Name a few kinds of furniture that fit their work, from `public/themes.js`. With many projects, ask only about the two or three they use most.
 3. **Starting by itself.** Should the tower open when they sign in to the computer? Orca opens too.
 4. **Talking instead of typing.** This is optional. It downloads about 2 GB, or 3.5 GB with an NVIDIA card, and needs Python 3.10 to 3.14. Suggest no, unless they like to dictate.
@@ -113,8 +113,8 @@ Then write `private/settings.json`, with only what they chose. If the file is th
     }
 
 - The name of each room, here `corner-bakery`, is the project's name in Orca, exactly as `node launch.mjs check` shows it.
-- `theme` is the furniture: a name from `public/themes.js`. Without one, the tower picks it from the project's name. `logo` is a name from `public/logos.js`. `star` puts a project first.
-- Dark or strong colors work best, because the text on them is white: red `#8b2e2a`, orange `#c2571f`, green `#2f9e63`, teal `#1f9fb5`, blue `#2f7fd6`, purple `#8b5cf6`, pink `#d0528f`, gray `#64748b`.
+- `theme` is the furniture: a name from `public/themes.js`, written as `check` shows it, such as `lab`. Without one, the tower picks it from the project's name. `logo` is a name from `public/logos.js`. `star` puts a project first.
+- Dark or strong colors work best, because the text on them is white: red `#8b2e2a`, orange `#c2571f`, green `#2f9e63`, teal `#1f9fb5`, blue `#2f7fd6`, purple `#8b5cf6`, pink `#d0528f`, gray `#64748b`. Choose one that no other project has.
 - "Settings" in `README.md` has everything else, such as `animations`, `quickReplies` and `afterReply`. Offer these only if they ask.
 - List only the projects they want to change, and give each its `label`, `color` and `theme`, also the ones that stay as they are. For a project you list, what you leave out becomes plain instead of what the tower picked.
 - Your settings win over what the tower picked by itself. What the person changes in the page, with the three dots on a sign, wins over both.
@@ -141,7 +141,8 @@ Then tell them, in your own words and no longer than this:
 ### Later
 
 - **Update:** in the tower's folder, `git pull --ff-only`, then `node launch.mjs restart`. Tell them what is new, from `CHANGELOG.md`. If git refuses because files were changed, don't throw the changes away: show them and ask.
-- **It does not open:** `node launch.mjs check` says what is wrong. If not, the end of `private/tower.log` does.
+- **Open, restart or stop it:** `node launch.mjs`, `node launch.mjs restart`, `node launch.mjs stop`.
+- **It does not open:** `node launch.mjs check` says what is wrong. If not, look at the end of `private/tower.log`. When that is empty, nothing went wrong in the tower itself, so look at Orca and the browser.
 - **A look of their own** for the whole tower, with their own pictures and colors: `docs/packs.md`.
 - **Changing how it works:** see `AGENTS.md`.
 - **Remove it:** `node launch.mjs startup off`, then `node launch.mjs stop`. Then say that `private/` holds their settings, parked ideas and pasted pictures, and ask before you delete the folder. Orca, their projects and their agents stay.

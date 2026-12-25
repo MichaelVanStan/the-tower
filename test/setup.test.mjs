@@ -7,11 +7,11 @@ import { spawnSync } from 'node:child_process';
 const ROOT = path.join(import.meta.dirname, '..'), DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tower setup ')), mine = path.join(DIR, 'settings.json'), put = (s) => fs.writeFileSync(mine, typeof s === 'string' ? s : JSON.stringify(s)), page = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 process.env.OFFICE_DATA = DIR; process.env.CLAUDE_BIN = 'no-such-command'; delete process.env.PORT;
 after(() => fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 5 }));
-const check = () => { const r = spawnSync(process.execPath, [path.join(ROOT, 'launch.mjs'), 'check'], { env: { ...process.env, ORCA_BIN: process.execPath, NODE_OPTIONS: `--import=${new URL('./fake-orca.mjs', import.meta.url).href}` }, encoding: 'utf8', timeout: 40000 }); return { code: r.status, text: r.stdout + r.stderr }; };
+const check = () => { const r = spawnSync(process.execPath, [path.join(ROOT, 'launch.mjs'), 'check'], { env: { ...process.env, HOME: DIR, USERPROFILE: DIR, APPDATA: DIR, XDG_CONFIG_HOME: DIR, ORCA_BIN: process.execPath, NODE_OPTIONS: `--import=${new URL('./fake-orca.mjs', import.meta.url).href}` }, encoding: 'utf8', timeout: 40000 }); return { code: r.status, text: r.stdout + r.stderr }; };
 
 test('check shows each floor as it will look, and what is wrong with the settings', () => {
   put({ port: 1, rooms: { alpha: { label: 'Pixel Office', color: '#8b2e2a', theme: 'arcade', star: true }, nope: { label: 'Lost' }, 'podcast-tools': { theme: 'castle', color: 'red' } } });
-  const { code, text } = check(); assert.equal(code, 1, text); assert.match(text, /alpha: "Pixel Office", #8b2e2a, Arcade, goes first/); assert.match(text, /localhost:1\b/);
+  const { code, text } = check(); assert.equal(code, 1, text); assert.match(text, /alpha: "Pixel Office", #8b2e2a, arcade, goes first/); assert.match(text, /localhost:1\b/); assert.match(text, /Orca can start Claude/); assert.match(text, /does not start when you sign in/);
   assert.match(text, /LOOK .*"nope"/); assert.match(text, /LOOK .*castle/); assert.match(text, /LOOK .*"red"/); assert.ok(!text.includes(fs.readFileSync(path.join(DIR, 'key'), 'utf8').trim()), 'the key is shown');
   put('{ "rooms": '); assert.match(check().text, /LOOK .*settings\.json has a mistake/);
 });

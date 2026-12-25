@@ -37,30 +37,32 @@ async function stop() { if (await here() !== 'ours') return false; await ask('qu
 async function open() { const url = `${SITE}/#code=${(await ask('code')).code}`, [cmd, ...args] = WIN ? ['rundll32.exe', 'url.dll,FileProtocolHandler', url] : MAC ? ['open', url] : ['xdg-open', url]; await new Promise((ok, fail) => { const p = spawn(cmd, args, { detached: true, stdio: 'ignore' }); p.on('error', () => fail(new Error(`No browser could be opened. Run npm start to see your private link.`))); p.on('spawn', () => { p.unref(); ok(); }); }); }
 // The tower is empty without Orca, so open that too, unless "openOrca" is false in your settings.
 async function orca() { if (settings().openOrca === false) return; const run = orcaIn(30000); try { if ((await run('status')).app?.running) return; } catch { /* not running */ } try { await run('open'); } catch (e) { console.log(`Orca could not be opened: ${e.message}`); } }
-// For someone, or their agent, who can't see the page. It only reads, and never shows the key.
+// For someone, or their agent, who can't see the page. It changes nothing, and never shows the key.
 async function check() {
   let bad = 0; const say = (t) => console.log(`ok    ${t}`), look = (t) => { bad++; console.log(`LOOK  ${t}`); }, run = orcaIn(15000), mine = settings(), at = await here(); let repos = null;
   const { Rooms } = await import('./rooms.mjs'), { THEMES } = await import('./public/themes.js'), { LOGOS } = await import('./public/logos.js');
   if (Number(process.versions.node.split('.')[0]) >= 20) say(`Node ${process.versions.node}`); else look(`Node ${process.versions.node} is too old. The tower needs 20 or newer`);
-  if (at === 'ours') say(`The tower is running at ${SITE}`); else look(at ? `Something else is using port ${PORT}, so the tower can't start there` : `The tower is not running at ${SITE}. Start it with: node launch.mjs`);
+  if (at === 'ours') say(`The tower is running at ${SITE}`); else look(at ? `Something else is using port ${PORT}, so the tower can't start there. If that is not a tower of yours, put "port": ${PORT + 1} in private/settings.json` : `The tower is not running at ${SITE}. Start it with: node launch.mjs`);
   try { repos = (await run('repo', 'list')).repos; say(`Orca answers, and knows ${repos.length} project${repos.length === 1 ? '' : 's'}`); } catch (e) { look(`Can't reach Orca: ${e.message}`); }
+  if (repos) { const types = await run('agent', 'installed').then((r) => r.agents.map((a) => a.name), () => null); if (types?.length) say(`Orca can start ${types.join(', ')}`); else look('Orca found no agent it can start. Install one, such as Claude Code'); }
+  say(fs.existsSync(file) ? 'A tower starts when you sign in' : 'The tower does not start when you sign in (node launch.mjs startup turns that on)');
   if (problem()) look(problem()); say(mine.askClaude === false ? 'Nothing is sent to Claude for sorting' : 'Finished threads are sorted by Claude, if Claude Code is installed ("askClaude": false turns that off)');
-  const all = new Rooms(PRIVATE).merge(mine), names = repos?.map((r) => r.displayName), aside = new Set(all.kitchen.projects);
+  const { Ideas } = await import('./ideas.mjs'), all = new Rooms(PRIVATE).merge(mine), idea = repos && new Ideas(run).name(repos, mine), names = repos?.map((r) => r.displayName), aside = new Set(all.kitchen.projects);
   for (const [name, r] of Object.entries(mine.rooms)) {
     if (names && !names.includes(name)) look(`Your settings have a room "${name}", but Orca knows no project with exactly that name`);
     if (r.theme && !Object.hasOwn(THEMES, r.theme)) look(`${name}: there is no furniture called ${r.theme}. Choose from ${Object.keys(THEMES).join(', ')}`);
     if (r.logo && !Object.hasOwn(LOGOS, r.logo) && !Object.hasOwn(mine.logos, r.logo)) look(`${name}: there is no logo called ${r.logo}. Choose from ${Object.keys(LOGOS).join(', ')}`);
     if (r.color && !/^#[0-9a-f]{6}$/i.test(r.color)) look(`${name}: "${r.color}" is not a color the tower knows. Write it like #8b2e2a`);
   }
-  if (names?.length) console.log('\nProjects, by the name Orca has for them, and the sign, color and furniture they get:');
-  for (const n of names ?? []) { const r = Object.hasOwn(all.rooms, n) ? all.rooms[n] : null; console.log(`  ${n}: ${aside.has(n) ? 'no floor of its own' : !r ? 'gets its look when the tower first runs' : [`"${r.label ?? n}"`, r.color, THEMES[r.theme]?.name, r.star && 'goes first'].filter(Boolean).join(', ')}`); }
+  if (names?.length) console.log('\nProjects, by the name Orca has for them, and the sign, color and furniture ("theme") they get:');
+  for (const n of names ?? []) { const r = Object.hasOwn(all.rooms, n) ? all.rooms[n] : null; console.log(`  ${n}: ${n === idea ? 'the folder for ideas, which are in the kitchen' : aside.has(n) ? 'no floor of its own' : !r ? (at === 'ours' ? 'the tower is choosing its look. Look again in a few seconds' : 'gets its look when the tower first runs') : [`"${r.label ?? n}"`, r.color, r.theme, r.star && 'goes first'].filter(Boolean).join(', ')}`); }
   if (bad) process.exitCode = 1;
 }
 async function signin() { await start(); await orca(); await sleep(4000); if (!(await ask('code')).pages) await open(); } // a browser that brought its tabs back may have the tower open already
 
+const home = os.homedir(), file = WIN ? path.join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs/Startup/The Tower.lnk') : MAC ? path.join(home, 'Library/LaunchAgents/the-tower.plist') : path.join(process.env.XDG_CONFIG_HOME ?? path.join(home, '.config'), 'autostart/the-tower.desktop');
 function startup(off) {
-  const args = [ME, 'signin', ...(process.env.OFFICE_DATA ? [PRIVATE] : [])], home = os.homedir();
-  const file = WIN ? path.join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs/Startup/The Tower.lnk') : MAC ? path.join(home, 'Library/LaunchAgents/the-tower.plist') : path.join(process.env.XDG_CONFIG_HOME ?? path.join(home, '.config'), 'autostart/the-tower.desktop');
+  const args = [ME, 'signin', ...(process.env.OFFICE_DATA ? [PRIVATE] : [])];
   if (off) { fs.rmSync(file, { force: true }); return 'The tower no longer starts when you sign in.'; }
   const keepEnv = ['PORT', 'ORCA_BIN', 'CLAUDE_BIN', 'VOICE_MODEL', 'VOICE_DEVICE', ...(WIN ? [] : ['PATH'])]; fs.writeFileSync(path.join(PRIVATE, 'startup.json'), JSON.stringify({ env: Object.fromEntries(keepEnv.filter((k) => process.env[k]).map((k) => [k, process.env[k]])) }, null, 1), { mode: 0o600 }); fs.mkdirSync(path.dirname(file), { recursive: true });
   if (WIN) {
