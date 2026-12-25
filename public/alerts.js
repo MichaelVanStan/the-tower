@@ -14,7 +14,7 @@ export class Alerts {
     this.up = [...added, ...still]; return added.length || still.length !== was.length ? { about: this.up, loud: added.length > 0 } : null;
   }
 }
-const LEAD = { blocked: 'needs input', decide: 'needs your answer', act: 'has something for you to do', back: 'is back, as you asked', report: 'has something to read', remind: 'Reminder' };
+const LEAD = { blocked: 'needs input', failed: 'could not answer', decide: 'needs your answer', act: 'has something for you to do', back: 'is back, as you asked', report: 'has something to read', remind: 'Reminder' };
 // The words on it. `about` is newest first: { who, kind, text, urgent }.
 export function wording(about) {
   const [a] = about, line = (w) => w.kind === 'remind' ? `Reminder: ${w.text}` : `${w.who}: ${w.text || LEAD[w.kind]}`; if (!a) return null;

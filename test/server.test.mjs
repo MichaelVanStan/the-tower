@@ -73,6 +73,13 @@ test('a cleared worker is sent off, unless you give them a fresh start', async (
   for (const stay of [true, false]) { says('Finished.', 'Work'); await state((x) => who(x).message === 'Finished.'); assert.deepEqual(await (await post('clear', { terminal: 'term_1', force: true, stay })).json(), { cleared: true, undo: false }); says('', null); assert.equal(who(await state((x) => !who(x).message && who(x).state === 'done')).off, !stay); }
   fs.rmSync(one); assert.equal((await state((x) => who(x).state === 'working')).agents.length, 2);
 });
+test('says so when an agent could not answer, and why', async () => {
+  const one = path.join(DIR, 'fake-one.json'), who = (d) => d.agents.find((a) => a.terminal === 'term_1'), fail = (stateStartedAt, lastAssistantMessage, error, message) => fs.writeFileSync(one, JSON.stringify({ state: 'done', stateStartedAt, lastAssistantMessage, mainAgent: { state: 'done', outcome: 'failure', failure: { error, message }, stateStartedAt } }));
+  fail(5, '', 'model_not_found', 'That model is not supported.'); let a = who(await state((x) => who(x).failed)); assert.equal(a.note.need, 'act'); assert.match(a.note.headline, /^That model is not supported\. .*\/model/);
+  fail(6, 'An older answer. Shall I go on?', 'rate_limit', 'Limit reached'); a = who(await state((x) => who(x).message && who(x).failed)); assert.deepEqual([a.note.need, a.note.headline], ['act', 'Limit reached']); // the answer before it is not what needs you
+  fs.writeFileSync(one, JSON.stringify({ state: 'done', lastAssistantMessage: 'It works now.', mainAgent: { state: 'done', outcome: 'success' } })); a = who(await state((x) => who(x).message === 'It works now.')); assert.equal(a.failed, null); assert.notEqual(a.note.headline, 'Limit reached');
+  fs.rmSync(one); await state((x) => who(x).state === 'working');
+});
 test('an idea needs no project: the folder is made once, and its threads sit in the kitchen', async () => {
   const idea = (n, more) => post('idea', { key: `hire:idea-${n}-test`, type: 'claude', task: `Idea ${n}`, ch: 1, ...more }); assert.ok(!fs.existsSync(path.join(DIR, 'my ideas')));
   assert.equal((await idea(1)).status, 200); assert.equal((await idea(2)).status, 200); assert.ok(fs.existsSync(path.join(DIR, 'my ideas', 'AGENTS.md')));

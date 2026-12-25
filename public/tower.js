@@ -13,7 +13,7 @@ const SLAB = 12, SIGN = 12, FH = 88, SHAFT = 64, CAR = 58, PITCH = 74, TOP = 22,
 const oldest = (a, b) => (a.hired?.at ?? 0) - (b.hired?.at ?? 0) || a.id.localeCompare(b.id); // new hires take the next desk along
 const EXTRA = { plus: ['.......', '...#...', '...#...', '.#####.', '...#...', '...#...', '.......'] };
 // What people hold up when they want something from you. Words, because icons had to be guessed.
-const SIGNS = { blocked: ['Input', '#ef5b4c', '#fff'], decide: ['Answer', '#f2b63c', '#241f2b'], act: ['To do', '#f2b63c', '#241f2b'], back: ['Back', '#f2b63c', '#241f2b'], report: ['Read', '#8fc3ff', '#14202e'], later: ['Later', '#e9e2d3', '#5d5668'], parked: ['Parked', '#2f6fd0', '#fff'], leaving: ['Bye', '#e9e2d3', '#5d5668'] };
+const SIGNS = { blocked: ['Input', '#ef5b4c', '#fff'], failed: ['Failed', '#ef5b4c', '#fff'], decide: ['Answer', '#f2b63c', '#241f2b'], act: ['To do', '#f2b63c', '#241f2b'], back: ['Back', '#f2b63c', '#241f2b'], report: ['Read', '#8fc3ff', '#14202e'], later: ['Later', '#e9e2d3', '#5d5668'], parked: ['Parked', '#2f6fd0', '#fff'], leaving: ['Bye', '#e9e2d3', '#5d5668'] };
 export const COLUMNS = [['now', 'Important'], ['next', 'Upcoming'], ['read', 'To read']];
 
 export class Tower extends Office {
