@@ -32,9 +32,13 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 
 ## Use
 
-W new worker, N next, O reopen the last thread, Escape snap back, F full screen, T conversation or terminal, D done, L later, R reply, M manage workers, tap ` to talk and tap it again to stop. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back. Click the terminal to type in it; Escape still snaps back, and "Send Esc to agent" passes one on. Paste a picture, or press Alt+V (Option+V on a Mac), in a reply, a new worker's task or the terminal.
+W new worker, N next, O reopen the last thread, Escape snap back, F full screen, T conversation or terminal, D done, L later, R reply, M manage workers, tap ` to talk and tap it again to stop. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back. Q opens and closes your last message. Click the terminal to type in it; Escape still snaps back, and "Send Esc to agent" passes one on. Paste a picture, or press Alt+V (Option+V on a Mac), in a reply, a new worker's task or the terminal.
 
-**Who is where.** The penthouse has everyone who needs you, for as long as it takes. Desks have whoever is working, or has something for you to read. The staff room has project staff with nothing open for an hour; send one a message and they go back to a desk. The kitchen has everyone without a project: loose threads at the tables, and free agents to drag to a floor.
+**Your last message** stays at the top of every thread you open, above the conversation and the terminal. A short one, like "yes", also shows what it was an answer to. Open it for the whole message and what you said before it. For Claude it comes from Claude Code's own history on this computer; for other agents, Orca keeps only the start of it.
+
+**Ideas** need no project. Click a free agent in the kitchen, say what the idea is, and they sit down at a table and start. All ideas share one folder, `~/kitchen-ideas`, which is made and added to Orca the first time. If Claude does not trust that folder yet, it asks once, in the first idea's terminal.
+
+**Who is where.** The penthouse has everyone who needs you, for as long as it takes. Desks have whoever is working, or has something for you to read. The staff room has project staff with nothing open for an hour; send one a message and they go back to a desk. The kitchen has everyone without a project: ideas and loose threads at the tables, and free agents to click for an idea or drag to a floor.
 
 **Floors** are automatic. A project Orca knows gets a floor when its first thread starts, with a name, color and furniture picked from its name. Change them with the three dots on its sign, or the Floors button. A floor where nothing is going on folds to a strip; click it to open or fold it. When the tower is taller than the window, the penthouse stays in view.
 
@@ -52,7 +56,7 @@ W new worker, N next, O reopen the last thread, Escape snap back, F full screen,
 - `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `sleepAfterHours`: when they fall asleep.
 - `packAwayAfterDays`, and `packAwayOpenAfterDays` for something unread or set aside: when quiet threads are packed away. Someone who needs you never is. `ownFloorFromThreads`: how many desks make a floor of its own.
 - `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `bench`: the free agents the kitchen always has, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.
-- `kitchen.projects`: projects for loose threads, which get no floor.
+- `kitchen.projects`: projects for loose threads, which get no floor. `kitchen.ideas`: the folder for ideas, `~/kitchen-ideas` unless you choose another.
 - `rooms`, per project: `label`, `short` (for tight spots), `color`, `logo` (a name from `public/logos.js` or your `logos.json`; without one it is the first letter), `theme` (a furniture set from `public/themes.js`) or your own `floor` and `wall` lists, `star` (goes first), `keep` (never packed away).
 
 Floor furniture: labbench, cabinet, microscope, press, papers, vault, piggy, coins, cessna, toolcart, windsock, oven, boxes, cafe, house, salesign, bull, bell, riser, bulb, beanbag, telescope, robot, servers, arcade, sofa, plant.
@@ -63,7 +67,8 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `server.mjs`: the bridge between Orca and the page. `orca.mjs` finds Orca's command, `private.mjs` reads your private area.
 - `threads.mjs`, `triage.mjs`: what each thread needs and what you did about it.
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
-- `rooms.mjs`: gives new projects their look, once, and keeps your changes.
+- `rooms.mjs`: gives new projects their look, once, and keeps your changes. `ideas.mjs`: the folder for ideas.
+- `asked.mjs`: what you last said in a thread, and what it was an answer to.
 - `public/`: `where.js` decides where each person waits, `bench.js` keeps the free agents, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.
 - `tools/`: makes art with OpenAI, using your key from `private/.env` or `OPENAI_API_KEY`, with a hard $5 cap. `python tools/slice.py` turns it into sprites (needs numpy, scipy and Pillow). `/concepts.html` shows the first three visual directions.

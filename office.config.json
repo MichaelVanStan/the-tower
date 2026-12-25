@@ -11,6 +11,6 @@
   "bench": ["claude", "claude", "codex"],
   "quickReplies": ["yes, do it", "what do you recommend?", "any updates?"],
   "later": [["In an hour", "+60"], ["Tonight, 8 PM", "20:00"], ["Tomorrow, 9 AM", "09:00"]],
-  "kitchen": { "projects": [] },
+  "kitchen": { "projects": [], "ideas": "~/kitchen-ideas" },
   "rooms": {}
 }

@@ -113,14 +113,16 @@ The top floor is yours, because that is where things get decided. Agents who nee
 - **Desks are for open work.** Whoever is in the staff room keeps no desk, so the others close up. Their project keeps its floor, folded if nobody else is there, and its sign says how many are in the staff room.
 - **Later:** separate buildings for work, clients and personal, once there are 20 or more active projects.
 
-## The kitchen. **Partly built**
+## The kitchen. **Built**
 
-**Built:** the kitchen is for everyone without a project. Loose threads and ideas sit at its tables. Free agents stand by the counter, ready to be hired. It has its own floor just above the staff room, and never folds.
+The kitchen is for everyone without a project. Loose threads and ideas sit at its tables. Free agents stand by the counter, ready to be hired. It has its own floor just above the staff room, and never folds.
 
 - Someone taken off a project joins the free agents and keeps their face, also after a reload. The kitchen holds eight; after that, whoever waited longest leaves.
 - Drag a free agent to a floor to hire them, or to the street door to send them away.
 
-**Proposed next:** a quick thread. Click a free agent, type or say something, and they sit down at a table and start, with no project to choose. If it turns into real work, move it to a floor.
+- **Ideas.** Click a free agent, type or say the idea, and they sit down at a table and start, with no project to choose. You can still pick one. All ideas share one folder outside your projects, and each keeps its files in a folder of its own inside it.
+
+**Proposed next:** when an idea turns into real work, move it to a floor. The session can't move, so this would start a new worker there with a summary and the idea's files.
 
 ## The staff room. **Built**
 
@@ -153,6 +155,7 @@ It runs on this computer, so audio never leaves it. With an NVIDIA card, a 7-sec
 A thread opens as a large window over the tower, with your list still beside it.
 
 - **Conversation** is the readable view: what you asked, what the agent said, and its steps counted rather than listed. It opens at the start of the latest answer.
+- **Your last message** stays at the top of both views, in one or two lines, because an answer makes little sense without its question. A short reply also shows what it answered. Q or the link opens the whole message and the few before it, and the choice is remembered.
 - **Terminal** is the agent's real screen, with the type sized so its full width fits. Click it and your keys go straight to it, pasted text and pictures included. What you type shows at once, and Claude's own suggestion is dimmed so it does not look typed.
 - **Pictures.** Paste one or press Alt+V in a reply or a new worker's task. You see a thumbnail; the agent gets the file's path.
 - **Full screen** (F) shows both side by side.
@@ -173,5 +176,5 @@ The shared code names nobody's projects. Your settings, logos, thread notes, hir
 
 ## Order of work
 
-1. **Next:** the follow-up list, quick threads in the kitchen, and alerts.
+1. **Next:** the follow-up list, moving an idea to a floor, and alerts.
 2. **Later:** theme packs, agents outside Orca, dates found for you, spoken commands, sorting tuned from your corrections.

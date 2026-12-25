@@ -14,7 +14,7 @@ const post = (name, body, t = token) => fetch(`${URL_}/api/${name}`, { method: '
 const raw = (p, headers = {}) => new Promise((ok, fail) => http.get({ host: '127.0.0.1', port: PORT, path: p, headers: { host: `localhost:${PORT}`, ...headers } }, (r) => { let b = ''; r.on('data', (d) => { b += d; }).on('end', () => ok({ code: r.statusCode, body: b })); }).on('error', fail));
 
 before(async () => {
-  fs.writeFileSync(mine, JSON.stringify({ quickReplies: ['mine'], rooms: { alpha: { label: 'Alpha House', color: '#123456', logo: 'mylogo' } } }));
+  fs.writeFileSync(mine, JSON.stringify({ quickReplies: ['mine'], kitchen: { ideas: path.join(DIR, 'my ideas') }, rooms: { alpha: { label: 'Alpha House', color: '#123456', logo: 'mylogo' } } }));
   fs.writeFileSync(path.join(DIR, 'logos.json'), JSON.stringify({ mylogo: Array(9).fill('w'.repeat(9)) }));
   const fake = new URL('./fake-orca.mjs', import.meta.url).href, env = { ...process.env, PORT, OFFICE_DATA: DIR, ORCA_BIN: process.execPath, NODE_OPTIONS: `--import=${fake}`, CLAUDE_BIN: 'no-such-command' };
   server = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'server.mjs')], { env }); for (const s of [server.stdout, server.stderr]) s.on('data', (d) => { log += d; });
@@ -34,6 +34,16 @@ test('keeps a floor changed in the page, your own logo included', async () => {
 test('a mistake in your settings keeps the last good ones and says so', async () => {
   const was = fs.readFileSync(mine); fs.writeFileSync(mine, '{ "rooms": '); const d = await state((x) => x.problem); assert.match(d.problem, /settings\.json/); assert.equal(d.config.rooms.alpha.label, 'Alpha House');
   fs.writeFileSync(mine, was); assert.ok(await state((x) => !x.problem));
+});
+test('an idea needs no project: the folder is made once, and its threads sit in the kitchen', async () => {
+  const idea = (n, more) => post('idea', { key: `hire:idea-${n}-test`, type: 'claude', task: `Idea ${n}`, ch: 1, ...more }); assert.ok(!fs.existsSync(path.join(DIR, 'my ideas')));
+  assert.equal((await idea(1)).status, 200); assert.equal((await idea(2)).status, 200); assert.ok(fs.existsSync(path.join(DIR, 'my ideas', 'AGENTS.md')));
+  const { ran } = JSON.parse(fs.readFileSync(path.join(DIR, 'fake-orca.json'), 'utf8')); assert.deepEqual(ran.map((r) => r.slice(0, 2).join(' ')), ['repo add', 'agent launch', 'agent launch']); assert.ok(ran[2].includes('--prompt=Idea 2'));
+  const d = await state((x) => x.agents.filter((a) => a.repo === 'my ideas').length === 2); assert.ok(d.config.kitchen.projects.includes('my ideas')); assert.equal(d.office.ideas.repo, 'my ideas');
+  assert.equal((await idea(3, { type: 'nobody' })).status, 500);
+});
+test('says what you last asked in a thread', async () => {
+  assert.deepEqual((await (await post('asked', { terminal: 'term_1' })).json()).asks, [{ text: 'Test', at: null, to: null }]); assert.equal((await post('asked', { terminal: 'term_99' })).status, 404);
 });
 test('refuses other hosts, other sites and calls without the token', async () => {
   assert.equal((await raw('/', { host: 'evil.example' })).code, 403); assert.equal((await raw('/', { origin: 'http://evil.example' })).code, 403); assert.equal((await post('screen', { terminal: 'term_1' }, 'wrong')).status, 401);

@@ -9,6 +9,7 @@
   <header><canvas id="face"></canvas><div class="who"><h1 id="h"></h1><div id="about"></div><div class="sub" id="s"></div></div>
     <div id="tabs" class="tabs" role="group" aria-label="View"><button data-tab="talk">Conversation</button><button data-tab="term">Terminal</button></div>
     <button id="open">Open in Orca</button><button id="full"></button><button id="close">Snap back (Esc)</button></header>
+  <div id="asked" hidden></div>
   <div id="views"><div id="talk" tabindex="0" aria-label="Conversation"></div>
     <div id="termbox"><pre id="term" tabindex="0" aria-label="Terminal"></pre><div class="termbar"><span id="typehint">Click the terminal to type in it.</span><button id="sendesc" title="Interrupts the agent, or closes the menu it is showing">Send Esc to agent</button><button id="type">Type in terminal</button></div></div></div>
   <footer><div id="need"></div><div class="chips" id="chips"></div>
@@ -17,9 +18,9 @@
     <div class="chips" id="laters" hidden></div></footer>
 </section></div>
 <form id="hire" hidden aria-labelledby="hireh"><h1 id="hireh"></h1>
-  <label for="task">What should they work on?</label><textarea id="task" placeholder="Leave this empty to sit them down first and tell them later"></textarea><div class="pics" id="taskpics" hidden></div>
+  <label for="task" id="taskq">What should they work on?</label><textarea id="task" placeholder="Leave this empty to sit them down first and tell them later"></textarea><div class="pics" id="taskpics" hidden></div>
   <div class="pair"><div><label for="project">Project</label><select id="project"></select></div><div><label for="kind">Agent</label><select id="kind"></select></div></div>
-  <label for="space">Where they work</label><select id="space"></select>
+  <div id="spacerow"><label for="space">Where they work</label><select id="space"></select></div><p class="m" id="ideanote" hidden></p>
   <div id="namerow"><label for="newname">Name of the workspace</label><input id="newname" maxlength="60" autocomplete="off"></div>
   <p id="hireerr" role="alert" hidden></p>
   <div class="foot"><button class="go" type="submit">Start work</button><button type="button" id="hiremic">Talk (`)</button><button type="button" id="hirecancel">Cancel (Esc)</button></div></form>

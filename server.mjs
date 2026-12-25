@@ -11,6 +11,8 @@ import { ThreadStore } from './threads.mjs';
 import { Hires } from './hires.mjs';
 import { Leaving } from './leaving.mjs';
 import { Rooms } from './rooms.mjs';
+import { Ideas } from './ideas.mjs';
+import { lastAsks, trailingQuestion } from './asked.mjs';
 import { transcribe } from './voice/voice.mjs';
 
 const PORT = Number(process.env.PORT ?? 4317);
@@ -18,19 +20,7 @@ const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 2500;
 const orca = orcaIn(20000);
 
-// The last question an agent left at the end of its message, if there is one.
-export function trailingQuestion(text) {
-  // Bullets are skipped: a question inside a list is usually something the agent reports, not asks.
-  const lines = (text ?? '').trim().split('\n').map((l) => l.trim()).filter(Boolean).slice(-2).filter((l) => !/^([-*]|\d+\.)\s/.test(l)).reverse();
-  for (const l of lines) {
-    const plain = l.replace(/[*_`]/g, '').trim();
-    if (!plain.endsWith('?')) continue;
-    return plain.split(/(?<=[.!?])\s+/).filter((s) => s.endsWith('?')).slice(-2).join(' ');
-  }
-  return null;
-}
-
-const threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA);
+const threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca);
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0;
 const clients = new Set();
 let lastSent = '';
@@ -54,8 +44,8 @@ function normalise(worktrees) {
 }
 // Where a new worker can go: every project Orca knows, with the workspaces it already has.
 async function list() { if (Date.now() - listedAt < 60000) return; listedAt = Date.now(); try { const [r, a] = await Promise.all([orca('repo', 'list'), orca('agent', 'installed')]); repos = r.repos; types = a.agents; } catch { listedAt = Date.now() - 50000; } }
-const office = () => ({ projects: repos.map((r) => ({ id: r.id, repo: r.displayName, git: r.kind === 'git', spaces: spaces.filter((w) => w.repoId === r.id && !w.isArchived).map((w) => ({ id: w.worktreeId, name: w.displayName, agents: w.agents?.length ?? 0 })) })), types: types.map(({ id, name, default: d }) => ({ id, name, default: d })) });
-const config = () => rooms.merge(settings()); // the settings, plus what was designed or changed in the page
+const office = () => ({ projects: repos.map((r) => ({ id: r.id, repo: r.displayName, git: r.kind === 'git', spaces: spaces.filter((w) => w.repoId === r.id && !w.isArchived).map((w) => ({ id: w.worktreeId, name: w.displayName, agents: w.agents?.length ?? 0 })) })), types: types.map(({ id, name, default: d }) => ({ id, name, default: d })), ideas: { repo: ideas.name(repos, settings()), folder: ideas.folder(settings()) } });
+const config = () => rooms.merge(ideas.merge(repos, settings())); // the settings, plus what was designed or changed in the page
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
 function push(force) {
   const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: threads.note(a), about: threads.about(a) })), error: state.error, problem: problem(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
@@ -68,7 +58,7 @@ async function poll() {
   if (polling) return; polling = true;
   try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); }
   catch (e) { state.error = String(e.message).slice(0, 300); }
-  polling = false; try { rooms.meet(projects(), settings()); push(); } catch (e) { console.error('config error:', e.message); }
+  polling = false; try { rooms.meet(projects(), ideas.merge(repos, settings())); push(); } catch (e) { console.error('config error:', e.message); }
 }
 setInterval(() => clients.size && poll(), POLL_MS);
 
@@ -86,10 +76,17 @@ const actions = {
   },
   // The conversation from the agent's own transcript: readable, unlike a terminal's scrollback.
   async talk({ terminal }) { const a = known(terminal); if (!a.session) throw new Error('Orca has no transcript for this agent'); const r = await orca('agent', 'read', a.session, '--limit', '100'); return { entries: r.entries ?? [], limited: !!r.limited }; },
+  // What you last said in a thread, in full, with a few things you said before it.
+  asked: ({ terminal }) => lastAsks(known(terminal)),
   // Raw keys, for menus and prompts. Nothing is added, so Enter is only pressed when you press it.
   async type({ terminal, text }) { if (typeof text !== 'string' || !text || text.length > 20000) throw new Error('Nothing to type'); await orca('terminal', 'send', '--terminal', terminal, `--text=${text}`); return { sent: true }; },
   // Starts a real agent, in a new workspace or an existing one, without switching Orca's view.
   hire: (b) => hires.start(b, office(), orcaIn(180000), () => push()),
+  // A thread with no project. All of them share one folder and its one workspace.
+  async idea(b) {
+    await ideas.make(repos, settings()); if (!ideas.find(repos, settings())) { repos = (await orca('repo', 'list')).repos; spaces = (await orca('worktree', 'ps', '--limit', '500')).worktrees; }
+    const p = office().projects.find((x) => x.id === ideas.find(repos, settings())?.id); if (!p) throw new Error('Orca did not take the folder for ideas'); return hires.start({ ...b, project: p.id, space: p.spaces[0]?.id ?? null, name: 'Ideas' }, office(), orcaIn(180000), () => push());
+  },
   // Clear ends the conversation and keeps the worker; leave closes the worker's terminal and keeps the workspace.
   clear: ({ terminal, force }) => leaving.clear(known(terminal), force === true),
   unclear: ({ terminal }) => leaving.unclear(known(terminal)),
@@ -148,8 +145,8 @@ const server = http.createServer(async (req, res) => {
     try {
       let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1e5) throw new Error('Too large'); }
       const input = JSON.parse(raw);
-      if (![actions.hire, actions.rehire, actions.room].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
-      const out = await act(input); if (act === actions.mark || act === actions.room) push(); else if (act !== actions.screen && act !== actions.talk) setTimeout(poll, 400);
+      if (![actions.hire, actions.idea, actions.rehire, actions.room].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
+      const out = await act(input); if (act === actions.mark || act === actions.room) push(); else if (![actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
       return reply(200, out);
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
   }
