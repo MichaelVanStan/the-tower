@@ -4,15 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { triage, pickOut, brief, NEEDS } from './triage.mjs';
+import { load, save } from './saved.mjs';
 
 const sigOf = (a) => a.state === 'blocked' || a.state === 'waiting' ? `stop:${a.since}` : createHash('sha1').update(a.message).digest('hex').slice(0, 16);
 export class ThreadStore {
   constructor(dir, onChange, look = pickOut) {
     this.file = path.join(dir, 'threads.json'); this.log = path.join(dir, 'corrections.jsonl'); this.onChange = onChange; this.busy = false; this.retryAt = 0; this.look = look; this.looking = false; this.lookAt = 0;
-    fs.mkdirSync(dir, { recursive: true }); this.map = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {};
+    fs.mkdirSync(dir, { recursive: true }); this.map = load(this.file, {});
     this.fresh = !fs.existsSync(this.file); // first ever run: threads were read before we kept track
   }
-  save() { fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.map, null, 1)); fs.renameSync(`${this.file}.tmp`, this.file); }
+  save() { save(this.file, this.map); }
   // An agent whose own turn is over counts as finished, even while a background job of its keeps running.
   has(a) { return (a.state !== 'working' || a.monitoring) && (!!a.message || !['done', 'working'].includes(a.state)); }
   // Kept while the agent works on its next answer, dropped once the thread is cleared (a cleared agent gets a new session).
@@ -29,7 +30,7 @@ export class ThreadStore {
       else if (!n.seenAt && !n.hold && !a.unread && a.state === 'done') { n.seenAt = now; changed = true; } // read in Orca
       if (!n.session && a.session) { n.session = a.session; changed = true; } }
     for (const [id, n] of Object.entries(this.map)) if (now - n.at > 60 * 864e5 && !agents.some((a) => a.id === id)) { delete this.map[id]; changed = true; }
-    this.fresh = false; if (changed) this.save(); this.sort(agents); this.pick(agents);
+    this.fresh = false; if (changed) this.save(); Promise.all([this.sort(agents), this.pick(agents)]).catch((e) => console.error('Could not keep what a thread needs:', e.message)); // a full disk must not stop the tower
   }
   async sort(agents) {
     if (this.busy || Date.now() < this.retryAt) return; const todo = agents.filter((a) => { const n = this.note(a); return n && (!n.need || n.by === 'fallback' || (n.about == null && a.message)); }).slice(0, 18); if (!todo.length) return;

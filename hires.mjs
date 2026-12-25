@@ -1,10 +1,10 @@
 // New workers. A hire is a placeholder until Orca reports the agent it started; after that we only
 // remember who it was (so the person at the desk keeps the same face) and when they joined.
-import fs from 'node:fs';
 import path from 'node:path';
+import { load, save } from './saved.mjs';
 
 export class Hires {
-  constructor(dir) { this.file = path.join(dir, 'hires.json'); this.pending = new Map(); this.staff = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {}; }
+  constructor(dir) { this.file = path.join(dir, 'hires.json'); this.pending = new Map(); this.staff = load(this.file, {}); }
   // Every value is checked against what Orca itself lists; nothing from the page is trusted.
   check(b, { projects, types }) {
     const p = projects.find((x) => x.id === b.project), space = p?.spaces.find((x) => x.id === b.space), name = String(b.name ?? '').trim(), task = String(b.task ?? '').trim();
@@ -28,6 +28,6 @@ export class Hires {
     let changed = false;
     for (const [key, h] of this.pending) { const a = h.terminal && agents.find((x) => x.terminal === h.terminal); if (a) { this.staff[a.id] = { key, ch: h.ch, at: h.at }; this.pending.delete(key); changed = true; } else if (h.started && Date.now() - h.started > 180000) this.pending.delete(key); }
     for (const [id, s] of Object.entries(this.staff)) if (Date.now() - s.at > 60 * 864e5 && !agents.some((a) => a.id === id)) { delete this.staff[id]; changed = true; }
-    if (changed) fs.writeFileSync(this.file, JSON.stringify(this.staff, null, 1)); for (const a of agents) a.hired = this.staff[a.id] ?? null;
+    if (changed) save(this.file, this.staff); for (const a of agents) a.hired = this.staff[a.id] ?? null;
   }
 }

@@ -32,6 +32,17 @@ test('keeps a floor changed in the page, your own logo included', async () => {
   assert.equal((await post('room', { repo: 'podcast-tools', look: { label: 'Radio', logo: 'mylogo' } })).status, 200); assert.equal((await post('room', { repo: 'podcast-tools', look: { logo: 'nope' } })).status, 500);
   assert.ok(await state((x) => x.config.rooms['podcast-tools'].label === 'Radio'));
 });
+test('a bad address gets an answer, and the tower keeps running', async () => {
+  for (const p of ['/%', '//', '/%E0%A4%A', '/api/%', '/art', '/office.config.json%00', '/..%2f..%2fserver.mjs']) assert.ok([400, 404].includes((await raw(p)).code), p); assert.equal((await fetch(URL_)).status, 200);
+});
+test('the page may only load from the tower itself', async () => {
+  const says = (await fetch(URL_)).headers.get('content-security-policy'); assert.match(says, /default-src 'self'/); assert.doesNotMatch(says, /script-src|unsafe-eval|https?:/);
+});
+test('a letter cut in two on the way arrives whole', async () => {
+  const body = Buffer.from(JSON.stringify({ text: 'Café 😀', repo: 'alpha' })), at = body.indexOf(0xf0) + 2; // in the middle of the smiley
+  const r = await new Promise((ok, fail) => { const q = http.request({ host: '127.0.0.1', port: PORT, path: '/api/jot', method: 'POST', headers: { host: `localhost:${PORT}`, 'x-office-token': token, 'content-length': body.length } }, (s) => { let b = ''; s.on('data', (d) => { b += d; }).on('end', () => ok({ code: s.statusCode, body: b })); }).on('error', fail); q.setNoDelay(true); q.write(body.subarray(0, at)); setTimeout(() => q.end(body.subarray(at)), 150); });
+  assert.equal(r.code, 200); const d = await state((x) => x.lot.length === 1); assert.equal(d.lot[0].text, 'Café 😀'); await post('lot', { id: d.lot[0].id, what: 'drop' }); assert.ok(await state((x) => !x.lot.length));
+});
 test('a mistake in your settings keeps the last good ones and says so', async () => {
   const was = fs.readFileSync(mine); fs.writeFileSync(mine, '{ "rooms": '); const d = await state((x) => x.problem); assert.match(d.problem, /settings\.json/); assert.equal(d.config.rooms.alpha.label, 'Alpha House');
   fs.writeFileSync(mine, was); assert.ok(await state((x) => !x.problem));
