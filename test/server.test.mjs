@@ -46,6 +46,18 @@ test('an idea needs no project: the folder is made once, and its threads sit in 
 test('says what you last asked in a thread', async () => {
   assert.deepEqual((await (await post('asked', { terminal: 'term_1' })).json()).asks, [{ text: 'Test', at: null, to: null }]); assert.equal((await post('asked', { terminal: 'term_99' })).status, 404);
 });
+test('a thread you park leaves the line until you come back to it, and one offer can be parked by itself', async () => {
+  const one = path.join(DIR, 'fake-one.json'), says = (state, lastAssistantMessage) => fs.writeFileSync(one, JSON.stringify({ state, lastAssistantMessage, conversationName: 'Checkout flow' })), who = (d) => d.agents.find((a) => a.terminal === 'term_1'), park = async (more) => (await (await post('park', { terminal: 'term_1', ...more })).json()).id;
+  assert.equal((await post('park', { terminal: 'term_1' })).status, 500); says('done', 'All built. Which one should I put live?'); await state((x) => who(x).note?.need);
+  const id = await park(); let d = await state((x) => x.lot.length === 1); assert.ok(who(d).note.parkedAt); assert.ok(who(d).note.seenAt); assert.deepEqual([d.lot[0].id, d.lot[0].repo, d.lot[0].title], [id, 'alpha', 'Checkout flow']); assert.equal(await park(), id);
+  await park({ want: { kind: 'offer', text: 'Write a short page?', options: ['Yes'] } }); await post('mark', { terminal: 'term_1', what: 'done' }); d = await state((x) => x.lot.length === 1); assert.equal(d.lot[0].kind, 'offer'); assert.equal(who(d).note.parkedAt, null);
+  assert.equal((await post('lot', { id, what: 'back' })).status, 200); assert.ok(who(await state((x) => x.lot.length === 2)).note.parkedAt); says('working', ''); await state((x) => who(x).state === 'working'); says('done', 'Something new.'); d = await state((x) => who(x).message === 'Something new.' && who(x).note); assert.equal(who(d).note.parkedAt, null); assert.equal(d.lot.length, 2);
+  for (const i of d.lot) await post('lot', { id: i.id, what: 'drop' }); assert.ok(await state((x) => !x.lot.length)); fs.rmSync(one); await state((x) => who(x).state === 'working');
+});
+test('an idea can be parked without a thread', async () => {
+  const { id } = await (await post('jot', { text: 'A map of the shop', repo: 'alpha' })).json(), d = await state((x) => x.lot.length === 1); assert.deepEqual([d.lot[0].id, d.lot[0].kind, d.lot[0].repo], [id, 'idea', 'alpha']); assert.match(fs.readFileSync(path.join(DIR, 'parked.json'), 'utf8'), /A map of the shop/);
+  assert.equal((await post('jot', { text: ' ' })).status, 500); assert.equal((await post('jot', { text: 'x', repo: 'nobody' })).status, 500); assert.equal((await post('lot', { id: 'nope', what: 'done' })).status, 500); assert.equal((await post('jot', { text: 'x' }, 'wrong')).status, 401); assert.equal((await post('lot', { id, what: 'done' })).status, 200); assert.ok(await state((x) => !x.lot.length));
+});
 test('refuses other hosts, other sites and calls without the token', async () => {
   assert.equal((await raw('/', { host: 'evil.example' })).code, 403); assert.equal((await raw('/', { origin: 'http://evil.example' })).code, 403); assert.equal((await post('screen', { terminal: 'term_1' }, 'wrong')).status, 401);
 });

@@ -70,6 +70,7 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 | `settings.json` | Your settings. Only what differs from `office.config.json` |
 | `logos.json` | Your own logos: `{ "name": [nine rows of nine characters] }`, in the letters `public/logos.js` explains |
 | `rooms.json`, `spaces.json` | What floors and rooms look like, including changes made in the page. Wins over your settings |
+| `parked.json` | Your parking lot. What you tick off is kept for 30 days |
 | `threads.json`, `hires.json`, `left.json`, `pictures/` | What each thread needs, who you hired, who you let go, pictures you pasted. Nothing deletes pictures for you |
 | `key` | Lets a browser open your tower. Treat it like a password |
 | `startup.json`, `tower.log` | How it starts when you sign in, and what went wrong if it stopped |
@@ -79,11 +80,13 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 
 ## Use
 
-W new worker, N next, O reopen the last thread, Escape snap back, F full screen, T conversation or terminal, B both, D done, L later, R reply, M manage workers, tap ` to talk and tap it again to stop. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back. Q opens and closes your last message. Click the terminal to type in it; Escape still snaps back, and "Send Esc to agent" passes one on. Paste a picture, or press Alt+V (Option+V on a Mac), in a reply, a new worker's task or the terminal.
+W new worker, N next, O reopen the last thread, Escape snap back, F full screen, T conversation or terminal, B both, D done, L later, P park, R reply, M manage workers, tap ` to talk and tap it again to stop. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back. Q opens and closes your last message. Click the terminal to type in it; Escape still snaps back, and "Send Esc to agent" passes one on. Paste a picture, or press Alt+V (Option+V on a Mac), in a reply, a new worker's task or the terminal.
 
 **Conversation and terminal.** The buttons at the top of a thread show the conversation, the terminal, or both. With both, drag the divider to give one of them more room, or drag it to an edge to hide that side. Double-click it for the usual split. All of it is remembered, and full screen remembers its own choice.
 
 **What it needs from you** is listed above the reply box: each question, each thing only you can do, and optional offers, wherever they are in the message. Press an answer to put it in your reply, and press a question to see it marked in the message. A long answer starts with a few key points, "In short". Claude Haiku picks these out a few seconds after an agent finishes, so check the message itself before a decision that matters.
+
+**Parking lot.** For what you have read and will act on later, with no set time. Press P, and they go back to their desk with a "Parked" sign, while a van in their project's colors waits below the street. Next to each question or offer, Park keeps only that one. To park an idea of your own, press "Write down an idea" in the list, then "Park it". Click a van, or its line in the list, to go back to the thread or give the idea to a worker. A blue P over someone means something of theirs is parked. It stays until you answer it or press Done, also when the agent moves on or is let go. Use Later (L) instead when you want to be reminded.
 
 **Your last message** stays at the top of every thread you open, above the conversation and the terminal. A short one, like "yes", also shows what it was an answer to. Open it for the whole message and what you said before it. For Claude it comes from Claude Code's own history on this computer; for other agents, Orca keeps only the start of it.
 
@@ -106,7 +109,7 @@ W new worker, N next, O reopen the last thread, Escape snap back, F full screen,
 - `animations`: `system` (follow the computer's own setting), `always` or `never`. `foldQuietFloors`: `false` keeps every floor open.
 - `floors`: `auto`, `projects` or `threads`, as explained above. `openOrca`: `false` leaves Orca closed when the tower starts with your computer.
 - `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `sleepAfterHours`: when they fall asleep.
-- `packAwayAfterDays`, and `packAwayOpenAfterDays` for something unread or set aside: when quiet threads are packed away. Someone who needs you never is. `ownFloorFromThreads`: how many desks make a floor of its own.
+- `packAwayAfterDays`, and `packAwayOpenAfterDays` for something unread, set aside or parked: when quiet threads are packed away. Someone who needs you never is. `ownFloorFromThreads`: how many desks make a floor of its own.
 - `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `bench`: the free agents the kitchen always has, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.
 - `kitchen.projects`: projects for loose threads, which get no floor. `kitchen.ideas`: the folder for ideas, `~/kitchen-ideas` unless you choose another.
 - `rooms`, per project: `label`, `short` (for tight spots), `color`, `logo` (a name from `public/logos.js` or your `logos.json`; without one it is the first letter), `theme` (a furniture set from `public/themes.js`) or your own `floor` and `wall` lists, `star` (goes first), `keep` (never packed away).
@@ -119,6 +122,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `server.mjs`: the bridge between Orca and the page. `orca.mjs` finds Orca's command, `private.mjs` reads your private area.
 - `launch.mjs`: starts, stops and opens the tower, and starts it when you sign in. `lock.mjs`: the key.
 - `threads.mjs`, `triage.mjs`: what each thread needs, its questions and key points, and what you did about it.
+- `lot.mjs`, `public/lot.js`: the parking lot, on disk and what goes in and out of it.
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
 - `rooms.mjs`: gives new projects their look, once, and keeps your changes. `ideas.mjs`: the folder for ideas.
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.

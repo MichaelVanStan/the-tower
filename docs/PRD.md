@@ -52,6 +52,7 @@ The side panel and the board on the penthouse wall show the same thing in the sa
 | Important | The agent can't go on without you, something is time-sensitive, or it is the time you asked to be reminded |
 | Upcoming | Your own to-dos, and threads you set aside, with the time they come back |
 | To read | Finished, and worth knowing |
+| Parking lot | What you will act on later, with no set time. In the panel and below the street, not on the board |
 | Working now | Running at this moment |
 
 Within Important and Upcoming, fixed rules decide the order: time-sensitive first; then today's before anything open for more than a day, so old items don't bury new ones; then needs input, needs an answer, to do; then starred projects; then whichever has waited longest. N opens the first one.
@@ -65,23 +66,31 @@ What a thread wants is shown on the board and inside that thread's own window, n
 These are two separate marks:
 
 - **Read.** "New" and bold text mean you have not opened it. Tags look the same either way. Opening it in Orca counts too. "Mark not opened" puts it back.
-- **Done.** A decision or to-do stays in line after you read it, until you reply, press Done, or set it aside. A report settles as soon as you open it.
+- **Done.** A decision or to-do stays in line after you read it, until you reply, press Done, set it aside or park it. A report settles as soon as you open it.
 
 ## Follow-ups. **Partly built**
 
 **Built:** Later (in an hour, tonight, tomorrow) works on any finished thread, including reports. When the time comes, the agent goes back up to the penthouse and the thread moves to Important. Done can be undone.
 
+**The parking lot. Built.** Later needs a time. Often there is none: you have read it, and will act on it some day. Park is for that.
+
+- **Park a thread (P).** They go back to their desk with a "Parked" sign, and the thread leaves the line. It never comes back up by itself. Their floor may fold after an hour, and the P stays with them.
+- **Park one thing.** Agents often end with "want me to also…?". Park next to a question, a to-do or an offer keeps only that one, and the thread stays where it is.
+- **Park an idea** of your own, from the card for a new worker. Nobody starts until you open it and press Start work.
+- **Where it is.** A list in the panel, and a van for each in a lot below the street, oldest first in both. The lot is only there when something is parked.
+- **Nothing gets lost.** What you parked is kept apart from the thread, so it stays when the agent says something new, is cleared or is let go. If the thread is gone, someone new can take it on.
+- **It leaves the lot** when you answer it, press Done or set a time for it. Done can be undone.
+
 **Proposed next, in this order:**
 
-1. **Follow-up list.** Agents often end with "want me to also…?". Save the offer with one click and it becomes a follow-up attached to that thread.
-2. **Dates found for you.** "The import runs tonight at 9" suggests coming back at 9:15.
-3. **Spoken reminders.** "Remind me Monday to check the draft."
+1. **Dates found for you.** "The import runs tonight at 9" suggests coming back at 9:15.
+2. **Spoken reminders.** "Remind me Monday to check the draft."
 
 ## Floors, lights and hiding. **Built**
 
 - Three or more threads get their own floor. Smaller projects share one, two to a floor.
 - Lights go off when nobody on that floor is working and nothing there needs you.
-- After 3 quiet days a thread is packed away and its empty floor disappears. If something is still unread or set aside, that takes 7 days. Someone who needs you is never packed away: they stay in the penthouse until you answer, press Done or set it aside.
+- After 3 quiet days a thread is packed away and its empty floor disappears. If something is still unread, set aside or parked, that takes 7 days, and the parking lot still lists it after that. Someone who needs you is never packed away: they stay in the penthouse until you answer, press Done, set it aside or park it.
 - A background job alone does not keep the lights on.
 - Packed-away threads stay listed with a count of open items, and return as soon as there is activity.
 - `"keep": true` on a project stops it from being packed away. `"star": true` moves it up the line.
@@ -171,7 +180,7 @@ A thread opens as a large window over the tower, with your list still beside it.
 - **Full screen** (F) starts with both. It remembers its own choice, apart from the smaller window.
 - **Snap back** (Esc) shrinks the window into the agent, even while you are typing in its terminal. "Send Esc to agent" is a button, so closing the window can't interrupt anyone. An unsent reply is kept and marked on the thread in the panel. O reopens the last thread.
 
-After you send, the window snaps back. You can choose "Open the next one" to run through the line without stopping, or "Stay here". Done and Later follow the same choice, except that "Stay here" still closes a finished thread. N opens the next one at any time.
+After you send, the window snaps back. You can choose "Open the next one" to run through the line without stopping, or "Stay here". Done, Later and Park follow the same choice, except that "Stay here" still closes a finished thread. N opens the next one at any time.
 
 ## Limits
 
@@ -182,7 +191,7 @@ After you send, the window snaps back. You can choose "Open the next one" to run
 
 ## Private area. **Built**
 
-The shared code names nobody's projects. Your settings, logos, thread notes, hires and pictures are in `private/`, which git ignores. The demo has made-up projects of its own, so it is safe to show or record.
+The shared code names nobody's projects. Your settings, logos, thread notes, parking lot, hires and pictures are in `private/`, which git ignores. The demo has made-up projects of its own, so it is safe to show or record.
 
 ## Starting and staying on. **Built**
 
@@ -192,5 +201,5 @@ The shared code names nobody's projects. Your settings, logos, thread notes, hir
 
 ## Order of work
 
-1. **Next:** the follow-up list, moving an idea to a floor, and alerts.
+1. **Next:** moving an idea to a floor, and alerts.
 2. **Later:** theme packs, agents outside Orca, dates found for you, spoken commands, sorting tuned from your corrections.

@@ -12,6 +12,7 @@ import { ThreadStore } from './threads.mjs';
 import { Hires } from './hires.mjs';
 import { Leaving } from './leaving.mjs';
 import { Rooms } from './rooms.mjs';
+import { SavedLot } from './lot.mjs';
 import { roomKey } from './public/one.js';
 import { Ideas } from './ideas.mjs';
 import { lastAsks, trailingQuestion } from './asked.mjs';
@@ -23,7 +24,7 @@ const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 2500;
 const orca = orcaIn(20000);
 
-const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), pictures = new Pictures(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
+const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push()), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), pictures = new Pictures(DATA), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0;
 const clients = new Set();
 let lastSent = '';
@@ -50,8 +51,9 @@ async function list() { if (Date.now() - listedAt < 60000) return; listedAt = Da
 const office = () => ({ projects: repos.map((r) => ({ id: r.id, repo: r.displayName, git: r.kind === 'git', spaces: spaces.filter((w) => w.repoId === r.id && !w.isArchived).map((w) => ({ id: w.worktreeId, name: w.displayName, main: !!w.isMainWorktree, agents: w.agents?.length ?? 0 })) })), types: types.map(({ id, name, default: d }) => ({ id, name, default: d })), ideas: { repo: ideas.name(repos, settings()), folder: ideas.folder(settings()) } });
 const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: nooks.merge({ rooms: {} }).rooms }); // the settings, plus what was designed or changed in the page
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
+const noted = (a) => { const n = threads.note(a); return n && { ...n, parkedAt: lot.since(a, n.sig) }; };
 function push(force) {
-  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: threads.note(a), about: threads.about(a) })), error: state.error, problem: problem(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
+  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a) })), lot: lot.open, error: state.error, problem: problem(), config: config(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
   if (!force && body === lastSent) return;
   lastSent = body;
   for (const c of clients) c.write(`data: ${body}\n\n`);
@@ -59,7 +61,7 @@ function push(force) {
 let polling = false;
 async function poll() {
   if (polling) return; polling = true;
-  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); }
+  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); }
   catch (e) { state.error = String(e.message).slice(0, 300); }
   polling = false; try { rooms.meet(projects(), ideas.merge(repos, settings())); nooks.meet(state.agents.filter((a) => (!a.main || a.title) && a.repo !== ideas.name(repos, settings())).map((a) => ({ key: roomKey(a), name: a.main ? a.title : a.workspace, of: a.repo }))); push(); } catch (e) { console.error('config error:', e.message); }
 }
@@ -70,7 +72,7 @@ const actions = {
   async screen({ terminal }) { const t = (await orca('terminal', 'read', '--terminal', terminal, '--screen')).terminal; return { lines: t.tail ?? [], draft: t.draft, status: t.status }; }, // text typed but not sent comes apart from the screen lines
   async send({ terminal, text }) {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) throw new Error('Nothing to send');
-    await orca('terminal', 'send', '--terminal', terminal, `--text=${text}`, '--enter'); threads.mark(known(terminal), 'replied'); return { sent: true };
+    await orca('terminal', 'send', '--terminal', terminal, `--text=${text}`, '--enter'); const a = known(terminal), n = threads.note(a); threads.mark(a, 'replied'); if (n) lot.settle(a, n.sig); return { sent: true };
   },
   async key({ terminal, key }) {
     const seq = { 1: '1', 2: '2', 3: '3', 4: '4', enter: '\r', esc: '\x1b', up: '\x1b[A', down: '\x1b[B' }[key];
@@ -100,9 +102,16 @@ const actions = {
   code: async () => ({ code: lock.code(), pages: clients.size, pid: process.pid }),
   quit: async () => { setTimeout(() => process.exit(0), 150); return { bye: true }; },
   async open({ terminal }) { await orca('terminal', 'switch', '--terminal', terminal); return { opened: true }; },
+  // Read, and to act on later with no set time: the whole thread, or one thing it wants (`want`). `jot` parks an idea of your own.
+  async park({ terminal, want }) {
+    const a = known(terminal), n = threads.note(a); if (!n?.need) throw new Error('there is nothing to park in this thread yet'); const about = threads.about(a);
+    const i = lot.park(a, n.sig, want ? { kind: want.kind, text: want.text, options: want.options, about } : { text: n.headline || about || a.title || a.workspace, about }); threads.mark(a, 'seen'); return { id: i.id };
+  },
+  jot: async ({ id, text, repo }) => { if (repo && !projects().includes(repo)) throw new Error('Orca does not know that project'); return { id: lot.jot({ id, text, repo }).id }; },
+  lot: async ({ id, what }) => { lot.mark(id, what); return { ok: true }; },
   // Opened, done, later or re-sorted. Opening a thread here also clears its unread dot in Orca.
   async mark({ terminal, what, until, need }) {
-    const a = known(terminal); threads.mark(a, what, { until, need });
+    const a = known(terminal), n = threads.note(a); threads.mark(a, what, { until, need }); if (n && ['done', 'later', 'unseen'].includes(what)) lot.settle(a, n.sig);
     // Orca's dot covers a whole workspace, so leave it while a neighbour is still unread.
     if (what === 'seen' && a.unread && !state.agents.some((b) => b.id !== a.id && b.workspaceId === a.workspaceId && b.unread)) { await orca('worktree', 'set', '--worktree', `id:${a.workspaceId}`, '--read'); a.unread = false; }
     return { ok: true };
@@ -151,8 +160,8 @@ const server = http.createServer(async (req, res) => {
     try {
       let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1e5) throw new Error('Too large'); }
       const input = JSON.parse(raw);
-      if (![actions.hire, actions.idea, actions.rehire, actions.room, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
-      const out = await act(input); if (act === actions.mark || act === actions.room) push(); else if (![actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
+      if (![actions.hire, actions.idea, actions.rehire, actions.room, actions.jot, actions.lot, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
+      const out = await act(input); if ([actions.mark, actions.room, actions.park, actions.jot, actions.lot].includes(act)) push(); else if (![actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
       return reply(200, out);
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
   }
