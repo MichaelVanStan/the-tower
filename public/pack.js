@@ -6,7 +6,7 @@ export const PAINT = {
   ground: '#1c1922', parking: '#35313e', parkingTop: '#443f50', parkingCurb: '#514c5c', parkingLines: '#d9d3c4', shaft: '#1d2c3d', shaftLines: '#263a50', rails: '#4b6d8c',
   penthouse: '#8c6a2f', penthouseWall: '#2a1f1c', windowFrames: '#3b2d24', brass: '#c79a45', panels: '#3a2a22', panelsLight: '#46342a', penthouseFloor: '#4a2f22', carpet: '#6d2430', board: '#1d3029', boardLines: '#33503f', boardFrame: '#0f1512',
   kitchen: '#4fa39a', kitchenWall: '#c9dcd2', kitchenTiles: '#b4cbc0', boards: '#8a5f3c',
-  staffroom: '#b9643a', staffroomWall: '#57404d', staffroomLines: '#523b48', staffroomPanel: '#3d2c37', staffroomRail: '#6e5260', staffroomFloorEdge: '#a3744b', door: '#2b2030', doorGlass: '#7fb0c9', doorShine: '#a9d0e2', doorHandle: '#d8b45a',
+  door: '#2b2030', doorGlass: '#7fb0c9', doorShine: '#a9d0e2', doorHandle: '#d8b45a',
   empty: '#4a4553', emptyWall: '#231f2b', emptyLines: '#1e1a25',
 };
 export const SCREEN = [25, 5, 6]; // where the lines move on the screen of the desk: from its left, from its top, and how wide

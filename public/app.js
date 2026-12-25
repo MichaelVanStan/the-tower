@@ -3,7 +3,7 @@ import { still } from './office.js';
 import { demo, demoOffice, demoConfig } from './demo.js';
 import { THEMES, COLORS, design } from './themes.js';
 import { LOGOS } from './logos.js';
-import { classify, live, inKitchen, sendHome } from './where.js';
+import { classify, live, inKitchen } from './where.js';
 import { Bench } from './bench.js';
 import { locate, pick, picked } from './pick.js';
 import { split as withPics, sources, words } from './pictures.js';
@@ -15,9 +15,10 @@ import { belongs } from './lot.js';
 import { whenIn, reminder, say } from './when.js';
 import { command, called, seek, HINTS } from './spoken.js';
 import { Alerts, LEVELS, levelOf, wording } from './alerts.js';
+import { clip, step, menu } from './glance.js';
 const $ = (s, r = document) => r.querySelector(s), PASTE = $('meta[name=office-system]').content === 'win32' ? '\x1bv' : '\x16', /* how agents take a picture from the clipboard: Alt+V on Windows, Ctrl+V elsewhere */ isDemo = new URLSearchParams(location.search).has('demo');
 const span = (ms) => { const m = Math.max(0, ms / 6e4); return m < 1 ? 'a moment' : m < 60 ? `${m | 0} min` : m < 2880 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} days`; };
-const DAY = 864e5, LABEL = { blocked: 'Stopped until you give it input', failed: 'Could not answer', decide: 'Needs your answer', act: 'Something for you to do', report: 'For you to read', sorting: 'Just finished, sorting', settled: 'Nothing needed', asleep: 'Nothing needed', later: 'Set aside', parked: 'Parked until you come back to it', back: 'Back, as you asked', working: 'Working', watching: 'Finished, with a background job still running', free: 'Cleared, ready for new work', starting: 'Setting up' };
+const DAY = 864e5, LABEL = { blocked: 'Stopped until you give it input', failed: 'Could not answer', decide: 'Needs your answer', act: 'Something for you to do', report: 'For you to read', sorting: 'Just finished, sorting', settled: 'Nothing needed', asleep: 'Asleep, with the conversation kept', later: 'Set aside', parked: 'Parked until you come back to it', back: 'Back, as you asked', working: 'Working', watching: 'Finished, with a background job still running', free: 'Cleared, ready for new work', starting: 'Setting up' };
 const TAG = { blocked: ['Needs input', 'red'], failed: ['Failed', 'red'], decide: ['Needs an answer', 'amber'], act: ['To do', 'amber'], back: ['Back', 'amber'], report: ['To read', 'blue'], later: ['Later', ''], parked: ['Parked', 'park'] };
 let token = null, worn = '', focus = null, homes = new Map(), signs = new Map(), plan = null, elsewhere = 0, raw = [], all = [], views = [], config = { rooms: {}, quickReplies: [] }, sel = null, tab = 'talk', seenTimer = null, sig = '', showPacked = false, office = { projects: [], types: [], ideas: { repo: '', folder: '' } }, hires = [], left = [], lot = [], dues = [], managing = null; // dues: what you asked to be reminded of, soonest first
 const used = new Set(); // new hires who have had something to do
@@ -28,7 +29,7 @@ const drafts = new Map(), open = new Set(['lot']), line = () => views.filter((v)
 let call = async (name, body) => { const r = await fetch(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Office-Token': token }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw Object.assign(new Error(j.error), { code: j.code }); return j; };
 
 // ---- what each thread needs, and in what order ----
-const sort = (a, cfg) => { if (a.hired && (a.message || a.title || live(a))) used.add(a.id); const v = classify(a, cfg, used); return v.project && v.kind === 'free' && v.place === 'lounge' ? { ...v, repo: v.project, homeless: true } : v; }; // cleared: their room goes, and they wait in the project's own colors
+const sort = (a, cfg) => { if (a.hired && (a.message || a.title || live(a))) used.add(a.id); return classify(a, cfg, used); };
 const rank = (v) => [v.board === 'now' ? 0 : 1, v.note?.urgent ? 0 : 1, v.age > DAY ? 1 : 0, { blocked: 0, failed: 0, decide: 1, act: 2, back: 2 }[v.kind], v.star ? 0 : 1, v.since];
 const byRank = (a, b) => { const x = rank(a), y = rank(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 const recap = (v) => v.about || (v.title !== tower.roomOf(v.repo).label && v.title) || (v.kind === 'free' ? 'Cleared and ready for new work' : v.workspace);
@@ -44,10 +45,10 @@ function onState(agents, cfg, more) {
   for (const v of all) v.tag = homes.has(v.repo) && (v.title ?? v.workspace) === plan.rooms[v.repo].label ? '' : v.title ?? v.workspace; // the thread's own name, which changes with the work; a workspace keeps the name you gave it
   tower.dues = here(dues).map((i) => ({ id: `lot:${i.id}`, repo: homeOf(i)?.repo ?? i.repo, board: isDue(i) ? 'now' : 'next' }));
   for (const v of all) { v.lot = lot.filter((i) => belongs(i, v)); v.dues = dues.filter((i) => belongs(i, v)); } tower.lot = parkedHere().map((i) => { const v = homeOf(i); return { id: i.id, room: v?.repo ?? i.repo, who: v?.id }; });
-  views.filter((v) => v.place === 'queue').sort(byRank).forEach((v, i) => { v.queue = i; }); sendHome(views, config);
+  views.filter((v) => v.place === 'queue').sort(byRank).forEach((v, i) => { v.queue = i; });
   views.filter((v) => v.board).sort((a, b) => (a.queue ?? 1e6) - (b.queue ?? 1e6) || (a.note.laterUntil ?? 0) - (b.note.laterUntil ?? 0) || b.since - a.since).forEach((v, i) => { v.order = i; });
   const n = line().length + here(dues).filter(isDue).length; document.title = n ? `(${n}) ${config.title}` : config.title ?? 'The Tower';
-  tower.update(views, plan); keepBench(); if (sel && !find(sel)) select(null); home(); refresh(); if (agents) knows = !more?.error || (knows && agents.length > 0); tell();
+  tower.update(views, plan); keepBench(); if (sel && !find(sel)) select(null); home(); refresh(); showTip(); if (agents) knows = !more?.error || (knows && agents.length > 0); tell();
 }
 const view = () => mode(config, [...new Set([...office.projects.map((p) => p.repo), ...raw.map((a) => a.repo)])].filter(Boolean), focus);
 function show(repo) { focus = repo || null; pref('project', focus ?? ''); if (sel) select(null); closeHire(); closeRoom(); tower.opened = null; onState(); }
@@ -58,12 +59,40 @@ const redraw = () => { raw = raw.filter((a) => !gone.has(a.id)); onState(); };
 const tower = new Tower($('#office'), { pinned: $('#pent'),
   onPick: (id) => id === 'lot' ? showLot() : id?.startsWith('lot:') ? openParked(id.slice(4)) : id?.startsWith('row:') ? tower.toggle(id.slice(4)) : id?.startsWith('set:') ? openRoom(id.slice(4)) : id === 'boss' ? next() : id === 'board' ? $('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' }) : id?.startsWith('temp:') ? openHire({ temp: id }) : id?.startsWith('add:') ? openHire({ repo: id.slice(4) }) : id && select(id),
   onDrop: (id, spot) => spot.out ? parachute(id) : spot.door ? id.startsWith('temp:') ? tower.dismiss(id) : leave([id]) : id.startsWith('temp:') ? openHire({ temp: id, repo: spot.repo, spot }) : moveIdea(id, spot),
-  onHover: (id, e) => { const t = $('#tip'), v = find(id); t.hidden = !id; if (t.hidden) return;
-    t.innerHTML = id === 'lot' ? '<b>Parking lot</b>What you read and will act on later, with no set time. Click to see the list' : id.startsWith('lot:') ? parkedTip(id.slice(4)) : id.startsWith('row:') ? folded(id.slice(4)) : id.startsWith('set:') ? `Change how ${esc(tower.roomOf(id.slice(4)).label)} looks` : v ? `<b>${esc(place(v))}${isNew(v) ? ' (new)' : ''}</b>${esc(recap(v))}<br>${esc(LABEL[v.kind])}${v.board && v.note?.headline && v.kind !== 'blocked' ? `: ${esc(v.note.headline)}` : v.kind === 'working' && v.tool ? `, using ${esc(tool(v))}` : ''}${readState(v) ? `. ${readState(v)}` : ''}${canMove(v) && !stuck(v) ? '. Drag them to a floor to start the idea there' : ''}` : id.startsWith('temp:') ? `<b>Free agent</b>${office.types.find((x) => x.id === tower.bench.find((b) => b.id === id)?.type)?.name ?? 'Agent'}, on no project. Costs nothing until hired. Click to start an idea, or drag them to a floor.` : id.startsWith('add:') ? `Add a worker to ${esc(id === 'add:' ? 'any project' : id === 'add:~kitchen' ? 'the kitchen, for an idea with no project' : tower.roomOf(id.slice(4)).label)}` : id === 'boss' ? 'Your desk. Click to open the next thread in line' : 'Priority board. Each note is a thread, in its project\'s color. Click a note to open it';
-    const r = $('#floor').getBoundingClientRect(); t.style.left = `${Math.min(e.clientX - r.left + 14, r.width - t.offsetWidth - 8)}px`; t.style.top = `${Math.min(e.clientY - r.top + 14, r.height - t.offsetHeight - 8)}px`; },
+  onHover: (id, e) => { over = id ? { id, x: e.clientX, y: e.clientY } : null; $('#tip').hidden = !id; showTip(); },
 });
+// What the pointer says about whatever it is on.
+let over = null, tipHtml = '';
+function showTip() {
+  const t = $('#tip'); if (!over || t.hidden) return; const { id, x, y } = over, v = find(id);
+  const html = id === 'lot' ? '<b>Parking lot</b>What you read and will act on later, with no set time. Click to see the list' : id.startsWith('lot:') ? parkedTip(id.slice(4)) : id.startsWith('row:') ? folded(id.slice(4)) : id.startsWith('set:') ? `Change how ${esc(tower.roomOf(id.slice(4)).label)} looks` : v ? card(v) : id.startsWith('temp:') ? `<b>Free agent</b>${office.types.find((x) => x.id === tower.bench.find((b) => b.id === id)?.type)?.name ?? 'Agent'}, on no project. Costs nothing until hired. Click to start an idea, or drag them to a floor.` : id.startsWith('add:') ? `Add a worker to ${esc(id === 'add:' ? 'any project' : id === 'add:~kitchen' ? 'the kitchen, for an idea with no project' : tower.roomOf(id.slice(4)).label)}` : id === 'boss' ? 'Your desk. Click to open the next thread in line' : id === 'board' ? 'Priority board. Each note is a thread, in its project\'s color. Click a note to open it' : '';
+  if (!html) { t.hidden = true; return; } // they have just left
+  if (html !== tipHtml) { tipHtml = html; t.innerHTML = html; } t.classList.toggle('who', !!v);
+  const f = $('#floor'), r = f.getBoundingClientRect(), at = (p, size, room) => Math.max(8, p + 14 + size + 8 <= room ? p + 14 : p - 14 - size >= 8 ? p - 14 - size : room - size - 8); // beside the pointer, on the side where there is room
+  t.style.left = `${at(x - r.left, t.offsetWidth, f.clientWidth)}px`; t.style.top = `${f.scrollTop + at(y - r.top, t.offsetHeight, f.clientHeight)}px`;
+}
+// Someone in the tower, without opening them: what the thread is about, then the step they are on, or what they need from you.
+function card(v) {
+  const n = v.note, W = wantsOf(v), must = ['decide', 'act'].includes(v.kind) ? W.filter((w) => w.kind !== 'offer') : [], offers = W.filter((w) => w.kind === 'offer'), i = line().findIndex((x) => x.id === v.id), M = v.kind === 'blocked' ? askedBy(v) : null, P = ['report', 'back'].includes(v.kind) || (v.kind === 'act' && !must.length) ? n?.points ?? [] : [];
+  const p = (html, c = '') => html ? `<p${c ? ` class="${c}"` : ''}>${html}</p>` : '', picks = (L) => p(L.map((o) => esc(clip(o, 70))).join('<i>or</i>'), 'picks'), doing = v.doing || step(v.tool, v.toolInput), said = v.prompt ? clip(words(withPics(v.prompt).text), 170) : '';
+  const body = v.kind === 'working' ? `${p(`<b>Now</b> ${esc(clip(doing, 160))}`, 'now')}${said ? p(`<b>You asked</b> ${esc(said)}`) : ''}`
+    : v.kind === 'blocked' ? M ? `${M.about.length ? `<pre>${esc(M.about.map((l) => clip(l, 160)).join('\n'))}</pre>` : ''}${p(esc(clip(M.ask, 240)), 'ask')}<ol class="picks">${M.options.slice(0, 5).map((o) => `<li>${esc(clip(o, 90))}</li>`).join('')}</ol>` : `${p(M === undefined ? 'Reading what it asks…' : 'Paused mid-task. Open it to answer.', 'ask')}${v.tool ? p(`<b>Stopped at</b> ${esc(step(v.tool, v.toolInput))}`) : ''}`
+    : must.length ? `<ol class="${must.length > 1 ? '' : 'one'}">${must.slice(0, 3).map((w) => `<li>${p(esc(w.text), 'ask')}${picks(w.options)}</li>`).join('')}</ol>${must.length > 3 ? p(`and ${must.length - 3} more`, 'm') : ''}`
+    : ['free', 'starting'].includes(v.kind) ? '' : `${p(esc((['later', 'back'].includes(v.kind) && n?.laterFor) || (n?.headline ?? '')), v.board ? 'ask' : '')}${P.length ? `<ul>${P.slice(0, 3).map((x) => `<li>${inline(x)}</li>`).join('')}</ul>` : ''}`;
+  const foot = [v.kind === 'working' ? `${v.doing && v.tool ? `${step(v.tool)}, ` : ''}${span(v.age)} so far` : status(v) || LABEL[v.kind], v.helpers && live(v) && some(v.helpers, 'helper'), v.pr && `PR ${v.pr.number} ${v.pr.state}, checks: ${v.pr.checks ?? 'none'}`, i >= 0 && `${i + 1} of ${line().length} in line`, canMove(v) && !stuck(v) && 'Drag them to a floor to start the idea there'].filter(Boolean).join('. ');
+  return `<div class="top"><b>${esc(place(v))}</b>${isNew(v) ? '<span class="new">New</span>' : ''}${tag(v) || (v.kind === 'working' ? '<span class="tag green">Working</span>' : '')}</div>${v.kind === 'free' || recap(v) === v.workspace ? '' : p(esc(recap(v)), 'about')}${body}${offers.length && v.board ? p(`<b>Optional</b> ${esc(offers[0].text)}${offers.length > 1 ? ` And ${offers.length - 1} more.` : ''}`) : ''}${v.id !== sel && drafts.get(v.id)?.trim() ? p('<b>You have a reply here that is not sent yet</b>') : ''}${p(esc(foot), 'm')}`;
+}
+// What the screen of someone who stopped is asking. Orca does not pass that on, so it is read once you point at them, and
+// again after a while if you stay. Undefined while reading, null when there is no question on it.
+const screens = new Map();
+function askedBy(v) {
+  const had = screens.get(v.id), same = had?.since === v.since; if (same && (had.busy || Date.now() - had.at < 4000)) return had.menu;
+  const now = { since: v.since, busy: true, menu: same ? had.menu : undefined }; screens.set(v.id, now);
+  setTimeout(async () => { if (over?.id !== v.id) return screens.delete(v.id); now.menu = await call('screen', { terminal: v.terminal }).then((r) => menu(r.lines), () => null); now.busy = false; now.at = Date.now(); if (over?.id === v.id) showTip(); }, 120); // not for everyone the pointer passes on its way
+  return now.menu;
+}
 // What the pointer says about a folded floor, or one you opened yourself.
-function folded(repo) { const u = { ...tower.suites.find((x) => x.repo === repo), part: views.filter((v) => v.repo === repo && !['lounge', 'home'].includes(v.place)) }, n = u.part.length, z = u.part.filter((v) => v.kind === 'asleep').length, home = tower.homes.get(repo) ?? 0, away = (tower.away.get(repo) ?? 0) - home; return `<b>${esc(u.label)}</b>${n ? `${n} ${n === 1 ? 'thread' : 'threads'}, ${z === n ? (n === 1 ? 'asleep' : 'all asleep') : z ? `${z} asleep` : 'nothing going on'}` : away || home ? '' : 'Nobody here'}${n && (away || home) ? '. ' : ''}${[away && `${away} in the staff room`, home && `${home} at home`].filter(Boolean).join(', ')}. Click to ${u.strip ? 'open' : 'fold'} the floor.`; }
+function folded(repo) { const u = tower.suites.find((x) => x.repo === repo), part = views.filter((v) => v.repo === repo), n = part.length, z = part.filter((v) => v.kind === 'asleep').length; return `<b>${esc(u.label)}</b>${n ? `${n} ${n === 1 ? 'thread' : 'threads'}, ${z === n ? (n === 1 ? 'asleep' : 'all asleep') : z ? `${z} asleep` : 'nothing going on'}` : 'Nobody here'}. Click to ${u.strip ? 'open' : 'fold'} the floor.`; }
 const tool = (v) => (v.tool ?? '').replace(/^mcp__/, '');
 const place = (v) => { const sign = tower.roomOf(v.repo).label; return sign === v.workspace ? sign : `${sign} / ${v.workspace}`; };
 function packedToggle() { showPacked = !showPacked; onState(); }
@@ -77,7 +106,7 @@ const isNew = (v) => v.board && !v.seen, logo = (repo) => `<img class="logo" alt
 const isChat = (v) => !v.terminal || v.terminal.startsWith('orca_session_id:'), canClear = (v) => !isChat(v) && ['claude', 'codex'].includes(v.type) && !live(v) && v.kind !== 'blocked' && !!(v.message || v.title), canLeave = (v) => !isChat(v) && v.kind !== 'starting';
 // An idea can move to a project's floor, once it has said something and has stopped.
 const isIdea = (v) => !!v.repo && v.repo === office.ideas.repo, canMove = (v) => isIdea(v) && canLeave(v) && v.kind !== 'free' && !!(v.message || v.title), stuck = (v) => live(v) || v.kind === 'blocked' || !!v.monitoring;
-const acts = (v) => `<span class="acts">${v.board && v.terminal ? `<button data-do="done" data-for="${esc(v.id)}" title="Tick this off. The thread stays as it is">Done</button><button data-do="park" data-for="${esc(v.id)}" title="Act on it later, with no set time. They go back to their desk">Park</button>` : ''}${canMove(v) && !stuck(v) ? `<button data-do="move" data-for="${esc(v.id)}" title="Start this idea on a project. A new worker there takes it over">Move</button>` : ''}${canClear(v) ? `<button data-do="fresh" data-for="${esc(v.id)}" title="Clear this conversation and start a new one. They stay at their desk">New thread</button><button data-do="clear" data-for="${esc(v.id)}" title="End this conversation. They stay on the project and wait in the staff room">Clear</button>` : ''}${canLeave(v) ? `<button data-do="leave" data-for="${esc(v.id)}" title="Close this worker. The workspace and its files stay">Let go</button>` : ''}</span>`;
+const acts = (v) => `<span class="acts">${v.board && v.terminal ? `<button data-do="done" data-for="${esc(v.id)}" title="Tick this off. The thread stays as it is">Done</button><button data-do="park" data-for="${esc(v.id)}" title="Act on it later, with no set time. They go back to their desk">Park</button>` : ''}${canMove(v) && !stuck(v) ? `<button data-do="move" data-for="${esc(v.id)}" title="Start this idea on a project. A new worker there takes it over">Move</button>` : ''}${canClear(v) ? `<button data-do="fresh" data-for="${esc(v.id)}" title="Clear this conversation and start a new one. They stay at their desk">New thread</button><button data-do="clear" data-for="${esc(v.id)}" title="End this conversation. They stay at their desk, ready for new work">Clear</button>` : ''}${canLeave(v) ? `<button data-do="leave" data-for="${esc(v.id)}" title="Close this worker. The workspace and its files stay">Let go</button>` : ''}</span>`;
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 function status(v) { const seen = readState(v), ago = `${span(v.age)} ago`;
   if (v.kind === 'starting') return 'Setting up'; if (v.kind === 'working') return v.tool ? `Using ${tool(v)}` : 'Thinking'; if (v.kind === 'free') return ''; if (v.kind === 'later') return `Comes back ${say(v.note.laterUntil)}`; if (v.kind === 'parked') return `Parked ${span(Date.now() - v.note.parkedAt)} ago`;
@@ -420,7 +449,7 @@ function manageView() {
   const line = (v) => `<label class="item row pick"><input type="checkbox" data-pick="${esc(v.id)}" ${managing.has(v.id) ? 'checked' : ''} ${canLeave(v) ? '' : 'disabled'}><span class="body">${head(v)}<span class="t">${esc(recap(v))}</span><span class="m">${canLeave(v) ? live(v) ? 'Working now' : `Quiet for ${span(v.age)}${v.monitoring ? '. Background job still running' : ''}` : 'A chat. Close it in Orca'}</span></span></label>`;
   return `<div class="head"><h1>Manage workers</h1><div class="sub">Letting someone go closes their session. The workspace and its files stay in Orca.</div><div class="bar"><button data-all="free" ${free.length ? '' : 'disabled'}>Tick cleared (${free.length})</button><button data-all="quiet" ${quiet.length ? '' : 'disabled'} title="Nothing open, and no activity for ${config.packAwayAfterDays ?? 3} days">Tick long quiet (${quiet.length})</button><button data-all="none" ${n ? '' : 'disabled'}>Untick all</button><button id="manageback">Back (Esc)</button></div></div>
     <div class="scroll">${gones().length ? `<details data-fold="left" ${open.has('left') ? 'open' : ''}><summary>Let go earlier (${gones().length})</summary>${gones().map((l) => `<div class="row pick was"><span class="body">${head(l)}<span class="t">${esc(l.about || l.title || '')}</span><span class="m">Left ${span(Date.now() - l.at)} ago</span></span><button data-back="${esc(l.id)}">Bring back</button></div>`).join('')}</details>` : ''}${list.map(line).join('')}</div>
-    <div class="tray"><button class="go" id="letgo" ${n ? '' : 'disabled'}>Let go${n ? ` ${n} ${n === 1 ? 'worker' : 'workers'}` : ''}</button><button id="clearsome" ${c ? '' : 'disabled'} title="End their conversations. They stay on their projects and wait in the staff room">Clear${c ? ` ${c} ${c === 1 ? 'thread' : 'threads'}` : ''}</button></div>`;
+    <div class="tray"><button class="go" id="letgo" ${n ? '' : 'disabled'}>Let go${n ? ` ${n} ${n === 1 ? 'worker' : 'workers'}` : ''}</button><button id="clearsome" ${c ? '' : 'disabled'} title="End their conversations. They stay at their desks, ready for new work">Clear${c ? ` ${c} ${c === 1 ? 'thread' : 'threads'}` : ''}</button></div>`;
 }
 function manageWire(p) {
   const list = all.filter(canLeave); p.querySelectorAll('[data-pick]').forEach((b) => { b.onchange = () => { b.checked ? managing.add(b.dataset.pick) : managing.delete(b.dataset.pick); home(); $(`[data-pick="${CSS.escape(b.dataset.pick)}"]`, p)?.focus(); }; });

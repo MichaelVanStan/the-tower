@@ -125,3 +125,8 @@ test('a look dropped in your folder can be chosen, and only with the key', async
 test('never serves private files', async () => {
   for (const p of ['/private/settings.json', '/../private/settings.json', '/%2e%2e/private/settings.json', '/..%5cprivate%5csettings.json', '/concepts/../../private/settings.json', '/server.mjs', '/private/key', '/../private/key']) assert.equal((await raw(p)).code, 404, p);
 });
+test('what an agent says it is doing comes along, but not from an earlier turn', async () => {
+  const one = path.join(DIR, 'fake-one.json'), who = (d) => d.agents.find((a) => a.terminal === 'term_1'), says = (observedAt, message, stateStartedAt = Date.now() - 60000) => fs.writeFileSync(one, JSON.stringify({ stateStartedAt, programStatus: { state: 'working', message, observedAt } }));
+  says(Date.now(), 'Measuring the new page'); assert.equal(who(await state((x) => who(x).doing)).doing, 'Measuring the new page');
+  says(Date.now() - 3e5, 'Something from before'); assert.equal(who(await state((x) => who(x).doing !== 'Measuring the new page')).doing, null); fs.rmSync(one);
+});

@@ -13,14 +13,14 @@ LOOKS = {
         ground='#22252f', parking='#373b48', parkingTop='#474c5b', parkingCurb='#5a6072', parkingLines='#6fd6ee', shaft='#0f1a2c', shaftLines='#1d3350', rails='#4fc3dd',
         penthouse='#2b6590', penthouseWall='#141d2b', windowFrames='#33445b', brass='#6fd6ee', panels='#1b2738', panelsLight='#25364d', penthouseFloor='#43546a', carpet='#1f4a6e', board='#0e2233', boardLines='#2b5876', boardFrame='#080d14',
         kitchen='#3687ab', kitchenWall='#2c3a4e', kitchenTiles='#33445a', boards='#7f8ea1',
-        staffroom='#cf7a30', staffroomWall='#28344a', staffroomLines='#2d3b54', staffroomPanel='#1e283a', staffroomRail='#cf7a30', staffroomFloorEdge='#a9b6c6', door='#1c2636', doorGlass='#4fb9d2', doorShine='#b5f0fb', doorHandle='#e08a3c',
+        door='#1c2636', doorGlass='#4fb9d2', doorShine='#b5f0fb', doorHandle='#e08a3c',
         empty='#475468', emptyWall='#171e2b', emptyLines='#111722')),
     'castle': dict(name='Medieval castle', screen=[29, 8, 4], walk=dict(shoe=(120, 74, 40), belt=(112, 66, 34), skirt=2), colors=dict(
         outline='#1a1613', roof='#57514a', ledge='#6d675e', ledgeEdge='#9a9386', mast='#7a5a3a', slab='#544e47', slabEdge='#857e72',
         ground='#26251f', parking='#403c35', parkingTop='#524d44', parkingCurb='#615b50', parkingLines='#8d8470', shaft='#26221f', shaftLines='#38322d', rails='#8a6a44',
         penthouse='#8e2430', penthouseWall='#2c2420', windowFrames='#4b4038', brass='#d8a63c', panels='#3b2a20', panelsLight='#4a3527', penthouseFloor='#4a3626', carpet='#8e1f2c', board='#33251a', boardLines='#5c4430', boardFrame='#17100b',
         kitchen='#8a6a3c', kitchenWall='#6b645a', kitchenTiles='#615a51', boards='#6e4c30',
-        staffroom='#5a7a38', staffroomWall='#4a3b30', staffroomLines='#43352b', staffroomPanel='#332720', staffroomRail='#7a5636', staffroomFloorEdge='#94693f', door='#2a1d14', doorGlass='#6b4526', doorShine='#85582f', doorHandle='#d8b45a',
+        door='#2a1d14', doorGlass='#6b4526', doorShine='#85582f', doorHandle='#d8b45a',
         empty='#57514a', emptyWall='#241f1b', emptyLines='#1c1815')),
 }
 

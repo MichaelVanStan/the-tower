@@ -1,4 +1,4 @@
-// Clearing: who is sent to the staff room, and who gets a fresh start at their own desk.
+// Clearing: who you are done with, and who gets a fresh start.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
