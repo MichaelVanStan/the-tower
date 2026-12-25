@@ -1,55 +1,9 @@
 """Cut the generated sheets into one small, clean sprite atlas (public/art/atlas.png + atlas.json)."""
 import json, sys
-from pathlib import Path
 import numpy as np
 from PIL import Image
-from scipy import ndimage as nd
+from cut import R, cells, shrink, clean, typing, asleep
 from walk import walk, HAIR
-R = Path(__file__).resolve().parent.parent
-
-def cells(name, rows, cols):
-    im = np.asarray(Image.open(R/f'art/raw/{name}.png').convert('RGB')).astype(int)
-    r, g, b = im[..., 0], im[..., 1], im[..., 2]
-    fg = ~((g > 150) & (g - r > 70) & (g - b > 70))      # everything that is not key green
-    fg &= nd.binary_opening(fg, iterations=1)
-    lab, n = nd.label(nd.binary_dilation(fg, iterations=9))
-    H, W = fg.shape; out = {}
-    for i, sl in enumerate(nd.find_objects(lab), 1):
-        m = fg & (lab == i)
-        if m.sum() < 400: continue
-        ys, xs = np.nonzero(m)
-        k = (int(((ys.min()+ys.max())/2) // (H/rows)), int(((xs.min()+xs.max())/2) // (W/cols)))
-        out[k] = out.get(k, np.zeros_like(fg)) | m
-    assert len(out) == rows*cols, (name, len(out))
-    return im, out
-
-def shrink(im, m, f):
-    """Area-average each f x f block over its foreground pixels only, so no green bleeds in."""
-    ys, xs = np.nonzero(m); y0, y1, x0, x1 = ys.min(), ys.max()+1, xs.min(), xs.max()+1
-    w, h = max(1, round((x1-x0)/f)), max(1, round((y1-y0)/f))
-    o = np.zeros((h, w, 4), np.uint8)
-    for y in range(h):
-        for x in range(w):
-            a, b = int(y0+y*f), int(y0+(y+1)*f); c, d = int(x0+x*f), int(x0+(x+1)*f)
-            mm = m[a:b, c:d]
-            if mm.size and mm.mean() > .5:
-                px = im[a:b, c:d][mm]
-                o[y, x, :3] = np.median(px, axis=0); o[y, x, 3] = 255
-    # despill leftover green on the outline
-    p = o.astype(int); s = (p[..., 3] > 0) & (p[..., 1] > 1.6*np.maximum(p[..., 0], p[..., 2])+25) & (p[..., 1] > 140)
-    o[s, 1] = np.maximum(p[..., 0], p[..., 2])[s]
-    return o
-
-def bbox(o):
-    ys, xs = np.nonzero(o[..., 3]); return o[ys.min():ys.max()+1, xs.min():xs.max()+1]
-
-def typing(o):    # hands up one pixel
-    h, w = o.shape[:2]; n = o.copy(); x0 = int(w*.70); a, b = int(h*.50), int(h*.66)
-    n[a-1:b-1, x0:] = o[a:b, x0:]; return n
-def asleep(o):    # head nods forward
-    h, w = o.shape[:2]; y1 = int(h*.46); n = np.zeros((h, w+4, 4), np.uint8); n[:, :w] = o; n[:y1] = 0
-    head = np.zeros((y1, w+4, 4), np.uint8); head[:, 3:3+w] = o[:y1]
-    t = np.zeros_like(n); t[3:3+y1] = head; m = t[..., 3] > 0; n[m] = t[m]; return n
 
 sprites = {}
 POSE = ['front', 'frontStep', 'back', 'backStep', 'side', 'sit']
@@ -76,6 +30,14 @@ mixed('themes-2', [('oven', 5), ('boxes', 5), ('pizzasign', 7.5), ('cafe', 5.6),
 mixed('themes-3', [('screens', 7), ('bull', 5), ('bell', 5), ('riser', 5.4), ('bulb', 5), ('corkboard', 7), ('beanbag', 5.6), ('telescope', 5), ('arcade', 5), ('robot', 5.2), ('servers', 5), ('neon', 7.5)])
 mixed('penthouse', [('exec', 4.3), ('lounge', 4.7), ('chandelier', 7.6), ('barcart', 5.6), ('painting', 7.2), ('globe', 5.6), ('olive', 5.1), ('trophy', 5.6), ('rope', 5.8), ('fireplace', 5), ('bookcase', 5.1), ('aquarium', 5.2)])
 mixed('staffroom', [('pingpong', 5.2), ('couch', 4), ('coffeebar', 4.9), ('vending', 4.1), ('treadmill', 5.2), ('armchair', 4.6), ('records', 5.4), ('darts', 7.5), ('notices', 7), ('floorlamp', 4.7), ('festoon', 4.4), ('monstera', 5.2)])
+# The rooms that came later: here the height is given, in dots, with people about 50 tall.
+def rooms(name, spec):
+    im, c = cells(name, 3, 4, 'looks')
+    for (r, col), m in c.items(): n, h = spec[r*4+col]; sprites['t.'+n] = clean(shrink(im, m, (np.ptp(np.nonzero(m)[0])+1)/h))
+rooms('rooms-1', [('exambed', 30), ('medcart', 38), ('skeleton', 50), ('heartbeat', 24), ('schooldesk', 33), ('lockers', 48), ('easel', 44), ('chalkboard', 26), ('seedlings', 36), ('tomatoes', 46), ('sunflower', 44), ('potshelf', 26)])
+rooms('rooms-2', [('car', 38), ('workbench', 40), ('tires', 33), ('pegboard', 29), ('register', 42), ('goods', 44), ('clothesrack', 38), ('shopsign', 29), ('dumbbells', 31), ('punchbag', 52), ('bike', 38), ('stopwatch', 27)])
+rooms('rooms-3', [('moviecamera', 50), ('directorchair', 36), ('spotlight', 52), ('clapper', 29), ('scales', 46), ('gavel', 36), ('filing', 50), ('diploma', 28), ('forklift', 43), ('pallet', 40), ('conveyor', 28), ('trucksign', 26)])
+rooms('rooms-4', [('rocket', 54), ('spacesuit', 52), ('hologram', 42), ('porthole', 30), ('throne', 50), ('armor', 52), ('chest', 33), ('shield', 30), ('beachchair', 48), ('palm', 52), ('surfboards', 48), ('lifebuoy', 30)])
 sky = Image.open(R/'art/raw/skyline.png').convert('RGB').resize((768, 512), Image.BOX); (R/'public/art').mkdir(parents=True, exist_ok=True); sky.quantize(96).save(R/'public/art/skyline.png', optimize=True)
 
 W, x, y, rowh, at = 1024, 0, 0, 0, {}

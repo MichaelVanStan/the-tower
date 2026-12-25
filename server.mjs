@@ -185,7 +185,7 @@ async function answer(req, res) {
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
   }
   if (url.pathname === '/office.config.json') return reply(200, same(req.headers['x-office-token']) ? config() : { ...defaults(), packs: packs.list().filter((p) => !p.mine) }); // without the key, only what everyone has
-  if (at.startsWith('/packs/')) { const [, , id, name, more] = at.split('/'), b = more === undefined && packs.file(id, name ?? '', same(req.headers['x-office-token'])); return b ? reply(200, b, 'image/png') : reply(404, 'Not found', 'text/plain'); }
+  if (at.startsWith('/packs/')) { const [, , id, name, more] = at.split('/'), key = same(req.headers['x-office-token']), b = more === undefined && (name === 'pack.json' ? packs.about(id, key) : packs.file(id, name ?? '', key)); return b ? reply(200, b, name === 'pack.json' ? undefined : 'image/png') : reply(404, 'Not found', 'text/plain'); }
   const base = path.join(ROOT, 'public'), file = path.normalize(path.join(base, at === '/' ? 'index.html' : at));
   if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return reply(404, 'Not found', 'text/plain');
   let body = fs.readFileSync(file);

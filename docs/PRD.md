@@ -132,11 +132,11 @@ The top floor is yours, because that is where things get decided. Agents who nee
 ## Floors. **Built**
 
 - **Automatic.** A project gets a floor with its first thread: a readable name, the color least like the ones in use, its first letter as a logo, and furniture chosen from words in its name. It keeps that look from then on. Only projects marked as loose go to the kitchen.
-- **Your own look.** The three dots on a sign, or the Floors button: name, color, furniture, logo, star, never pack away, or no floor. Changes show in the tower while you choose.
+- **Your own look.** The three dots on a sign, or the Floors button: name, color, furniture, logo, star, never pack away, or no floor. Changes show in the tower while you choose. There are 25 rooms, shown as small pictures: lab, bank, newsroom, garage, shop, clinic, classroom, greenhouse, gym, film set, law office, warehouse, beach and more.
 - **Quiet floors fold** to a strip with the name and whoever is asleep. Quiet means nobody working, nothing waiting for you, nothing finished in the last hour and nobody walking there. It opens when something happens, when someone is dropped on it, or when you click it. One floor at a time stays open by hand. Projects keep their order, so nothing jumps around.
 - **The penthouse stays in view** while the rest scrolls, and still takes clicks and drags.
 - **Desks are for open work.** Whoever is in the staff room keeps no desk, so the others close up. Their project keeps its floor, folded if nobody else is there, and its sign says how many are in the staff room.
-- **Another look for the whole tower.** A folder with pictures and colors, in the private folder or in the project, chosen in the panel. It changes the building, the penthouse, the kitchen, the staff room, furniture, people and the city; floors keep their project's color. Whatever a pack leaves out stays as in the original, and nothing in it is ever run. See [packs.md](packs.md).
+- **Another look for the whole tower.** A folder with pictures and colors, in the private folder or in the project, chosen in the panel. It changes the building, the penthouse, the kitchen, the staff room, furniture, people and the city; floors keep their project's color. Whatever a pack leaves out stays as in the original, and nothing in it is ever run. A space station and a medieval castle come with the tower; people keep their faces and change clothes. Names stay the same in every look (penthouse, kitchen, staff room), so nobody has to learn them again. See [packs.md](packs.md).
 - **Later:** separate buildings for work, clients and personal, once there are 20 or more active projects.
 
 ## One project. **Built**

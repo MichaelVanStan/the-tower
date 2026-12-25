@@ -51,14 +51,17 @@ The tower picks this by itself. To look at one of several projects this way, cho
 
 1. Press **Fork** on GitHub, then clone your fork and start it as above.
 2. Run `npm run guard` once. It keeps your private details out of your commits (see below).
-3. Start in the page: the three dots on a sign change its name, color, furniture and logo.
+3. Start in the page: the three dots on a sign change its name, color, furniture and logo. There are 25 rooms to choose from, from a garage to a greenhouse. **Look** in the panel turns the whole tower into a space station or a castle.
+
+   <img src="docs/pictures/space.png" width="48%" alt="The tower as a space station"> <img src="docs/pictures/castle.png" width="48%" alt="The tower as a medieval castle">
+
 4. Then `private/settings.json`, for everything under Settings. You can do all this without touching the code, so updates never clash with it.
 5. To change the code: it is plain JavaScript with nothing to build. Files in `public/` show after a reload, the others after `npm run restart`. `npm test` checks your work; on Windows it needs Node 22 or newer.
 
 | To change | Look in |
 |---|---|
 | Furniture sets, and which words in a name choose them | `public/themes.js` |
-| The look of the whole tower | A folder with pictures and colors in `private/packs/`, see [docs/packs.md](docs/packs.md) |
+| The look of the whole tower | **Look** in the panel has a space station and a castle. A folder in `private/packs/` adds your own, see [docs/packs.md](docs/packs.md) |
 | Shirt logos | `private/logos.json` for yours, `public/logos.js` for everyone's |
 | People, furniture and rooms as pictures | `public/art/atlas.png`, and `atlas.json` for where each one is. They were cut from larger pictures, 24 MB in all, which are not in this repository. `tools/` can make new ones |
 | What counts as urgent, to do or to read | `triage.mjs` |
@@ -144,8 +147,8 @@ In a thread, tap ` to talk, and tap it again to stop. Ctrl+` tells the tower wha
 - `kitchen.projects`: projects for loose threads, which get no floor. `kitchen.ideas`: the folder for ideas, `~/kitchen-ideas` unless you choose another.
 - `rooms`, per project: `label`, `short` (for tight spots), `color`, `logo` (a name from `public/logos.js` or your `logos.json`; without one it is the first letter), `theme` (a furniture set from `public/themes.js`) or your own `floor` and `wall` lists, `star` (goes first), `keep` (never packed away).
 
-Floor furniture: labbench, cabinet, microscope, press, papers, vault, piggy, coins, cessna, toolcart, windsock, oven, boxes, cafe, house, salesign, bull, bell, riser, bulb, beanbag, telescope, robot, servers, arcade, sofa, plant.
-Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, screens, corkboard, neon.
+Floor furniture: labbench, cabinet, microscope, press, papers, vault, piggy, coins, cessna, toolcart, windsock, oven, boxes, cafe, house, salesign, bull, bell, riser, bulb, beanbag, telescope, robot, servers, arcade, sofa, plant, records, monstera, bookcase, globe, armchair, exambed, medcart, skeleton, schooldesk, lockers, easel, seedlings, tomatoes, sunflower, car, workbench, tires, register, goods, clothesrack, dumbbells, punchbag, bike, moviecamera, directorchair, spotlight, scales, gavel, filing, forklift, pallet, conveyor, rocket, hologram, spacesuit, throne, chest, armor, beachchair, palm, surfboards.
+Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, screens, corkboard, neon, painting, heartbeat, chalkboard, potshelf, pegboard, shopsign, stopwatch, clapper, diploma, trucksign, porthole, shield, lifebuoy.
 
 ## Files
 

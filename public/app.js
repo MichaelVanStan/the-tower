@@ -514,17 +514,23 @@ const option = (value, text) => `<option value="${esc(value)}">${esc(text)}</opt
 function openRoom(repo) {
   const rooms = view().rooms, list = rooms ? [...homes.keys()].map((repo) => ({ repo })) : floorsFirst(); if (!list.length) return toast(rooms ? 'No rooms yet. Each workspace gets one when its first thread starts.' : 'Still reading the project list from Orca. Try again in a moment.'); closeHire(); closeRoom(); if (sel) select(null);
   $('#roomrepo').innerHTML = list.map((p) => option(p.repo, tower.roomOf(p.repo).label)).join(''); $('#roomkitchen').parentElement.hidden = rooms; $('#roomwhich').textContent = rooms ? 'Room' : 'Project'; $('#roomrepo').value = repo && list.some((p) => p.repo === repo) ? repo : (list.find((p) => tower.kitchenHas(p.repo)) ?? list[0]).repo;
-  $('#roomtheme').innerHTML = Object.entries(THEMES).map(([id, t]) => option(id, t.name)).join(''); $('#roomlogo').innerHTML = option('', 'First letter') + Object.keys({ ...LOGOS, ...config.logos }).map((id) => option(id, cap(id))).join('');
+  $('#roomlogo').innerHTML = option('', 'First letter') + Object.keys({ ...LOGOS, ...config.logos }).map((id) => option(id, cap(id))).join('');
   $('#room').hidden = false; $('#tip').hidden = true; fillRoom(); const h = $('#room'), f = $('#floor').getBoundingClientRect(); h.style.top = `${Math.max(12, (innerHeight - h.offsetHeight) / 2)}px`; h.style.left = `${Math.max(12, f.right - h.offsetWidth - 24)}px`; $('#roomname').focus();
 }
 function fillRoom() {
   if (before) config = before; before = config; trying = null; onState(); const repo = $('#roomrepo').value, r = tower.roomOf(repo), own = !!config.rooms[repo]?.floor && !config.rooms[repo]?.theme;
   $('#roomh').textContent = `${r.label}: the ${isRoom(repo) ? 'room' : 'floor'}`; $('#roomname').value = r.label; $('#roomkitchen').checked = tower.kitchenHas(repo); $('#roomstar').checked = !!r.star; $('#roomkeep').checked = !!r.keep; $('#roomerr').hidden = true;
-  $('#roomtheme option[value=""]')?.remove(); if (config.rooms[repo]?.floor) $('#roomtheme').insertAdjacentHTML('afterbegin', option('', 'Its own set')); $('#roomtheme').value = own ? '' : r.theme; $('#roomlogo option[value="~"]')?.remove(); if (Array.isArray(r.logo)) $('#roomlogo').insertAdjacentHTML('afterbegin', option('~', 'Its own logo')); $('#roomlogo').value = Array.isArray(r.logo) ? '~' : r.logo ?? '';
-  $('#roomcolors').querySelectorAll('input').forEach((i) => i.remove()); for (const c of [...new Set([r.color, ...COLORS])]) $('#roomcolors').insertAdjacentHTML('beforeend', `<input type="radio" name="color" value="${c}" aria-label="Color ${c}" style="background:${c}" ${c === r.color ? 'checked' : ''}>`);
+  furnish(own ? '' : r.theme, config.rooms[repo]?.floor && config.rooms[repo]); $('#roomlogo option[value="~"]')?.remove(); if (Array.isArray(r.logo)) $('#roomlogo').insertAdjacentHTML('afterbegin', option('~', 'Its own logo')); $('#roomlogo').value = Array.isArray(r.logo) ? '~' : r.logo ?? '';
+  $('#roomcolors').querySelectorAll('input').forEach((i) => i.remove()); for (const c of [...new Set([r.color, ...COLORS])]) $('#roomcolors').insertAdjacentHTML('beforeend', `<input type="radio" name="color" value="${c}" aria-label="Color ${c}" style="background:${c}" ${c === r.color ? 'checked' : ''}>`); paintRooms();
 }
-function chosenLook() { const l = { label: $('#roomname').value.trim(), color: $('#roomcolors input:checked').value, theme: $('#roomtheme').value, logo: $('#roomlogo').value, kitchen: $('#roomkitchen').checked, star: $('#roomstar').checked, keep: $('#roomkeep').checked }; if (l.logo === '~') delete l.logo; if (isRoom($('#roomrepo').value)) { delete l.kitchen; if (!before?.spaces?.[$('#roomrepo').value]?.label && l.label === homes.get($('#roomrepo').value)?.name) delete l.label; } return l; } // a room you did not rename keeps following its work
-function tryRoom() { const l = chosenLook(); if (!l.label) delete l.label; trying = { repo: $('#roomrepo').value, look: l }; config = look(before, trying); onState(); }
+// Every room there is, with its furniture on the chosen color. `own`: the project has a list of its own in the settings.
+function furnish(theme, own) {
+  const list = Object.entries(THEMES).sort((a, b) => a[1].name.localeCompare(b[1].name)); if (own) list.unshift(['', { name: 'Its own set', floor: own.floor ?? [], wall: own.wall ?? [] }]); const box = $('#roomthemes .grid');
+  box.innerHTML = list.map(([id, t]) => `<label><input type="radio" name="theme" value="${esc(id)}" ${id === theme ? 'checked' : ''}><canvas width="124" height="62"></canvas>${esc(t.name)}</label>`).join(''); box.furniture = list.map(([, t]) => t); paintRooms(); const on = $('label:has(:checked)', box); box.scrollTop = on ? on.offsetTop - box.offsetTop - 70 : 0;
+}
+function paintRooms() { const c = $('#roomcolors input:checked')?.value ?? '#64748b', box = $('#roomthemes .grid'); box.querySelectorAll('canvas').forEach((cv, i) => tower.sample(cv, box.furniture[i], c)); }
+function chosenLook() { const l = { label: $('#roomname').value.trim(), color: $('#roomcolors input:checked').value, theme: $('#roomthemes input:checked')?.value ?? '', logo: $('#roomlogo').value, kitchen: $('#roomkitchen').checked, star: $('#roomstar').checked, keep: $('#roomkeep').checked }; if (l.logo === '~') delete l.logo; if (isRoom($('#roomrepo').value)) { delete l.kitchen; if (!before?.spaces?.[$('#roomrepo').value]?.label && l.label === homes.get($('#roomrepo').value)?.name) delete l.label; } return l; } // a room you did not rename keeps following its work
+function tryRoom() { const l = chosenLook(); if (l.color !== trying?.look.color) paintRooms(); if (!l.label) delete l.label; trying = { repo: $('#roomrepo').value, look: l }; config = look(before, trying); onState(); }
 function closeRoom(saved) { if ($('#room').hidden) return false; $('#room').hidden = true; if (!saved && before) config = before; trying = before = null; document.activeElement?.blur?.(); onState(); return true; }
 async function saveRoom(l) {
   const repo = $('#roomrepo').value, name = l?.label ?? tower.roomOf(repo).label; if (l && !$('#roomname').value.trim()) { $('#roomerr').hidden = false; $('#roomerr').textContent = 'Give it a name.'; return $('#roomname').focus(); }
@@ -532,7 +538,7 @@ async function saveRoom(l) {
   catch (e) { $('#roomerr').hidden = false; $('#roomerr').textContent = `Not saved: ${e.message}`; }
 }
 let original = null;
-$('#roomrepo').onchange = fillRoom; $('#roomcancel').onclick = () => closeRoom(); $('#roomreset').onclick = () => saveRoom(null); $('#room').onsubmit = (e) => { e.preventDefault(); saveRoom(chosenLook()); }; for (const id of ['roomname', 'roomcolors', 'roomtheme', 'roomlogo', 'roomkitchen', 'roomstar', 'roomkeep']) $(`#${id}`).oninput = tryRoom;
+$('#roomrepo').onchange = fillRoom; $('#roomcancel').onclick = () => closeRoom(); $('#roomreset').onclick = () => saveRoom(null); $('#room').onsubmit = (e) => { e.preventDefault(); saveRoom(chosenLook()); }; for (const id of ['roomname', 'roomcolors', 'roomthemes', 'roomlogo', 'roomkitchen', 'roomstar', 'roomkeep']) $(`#${id}`).oninput = tryRoom;
 
 $('#project').onchange = seats; $('#space').onchange = nameRow; $('#task').oninput = () => { nameRow(); $('#hireerr').hidden = true; }; $('#hirecancel').onclick = () => closeHire(); $('#hirepark').onclick = parkIdea; $('#hire').onsubmit = (e) => { e.preventDefault(); hireNow(); };
 $('#task').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); hireNow(); } };
@@ -645,6 +651,6 @@ function listen() {
 function lockedOut() { notice(null); $('#locked').hidden = false; $('#lockkey').focus(); }
 $('#locked').onsubmit = async (e) => { e.preventDefault(); const t = $('#lockkey').value.trim(); location.hash = `key=${t.split('key=').pop()}`; if (await unlock().catch(() => false)) { $('#locked').hidden = true; $('#lockkey').value = ''; listen(); } else $('#lockerr').hidden = false; };
 const params = new URLSearchParams(location.search), inside = await unlock().catch(() => false); focus = params.get('project') || (isDemo ? null : pref('project')) || null;
-if (isDemo) { const one = params.get('demo') === 'one'; config = original = demoConfig(await (await fetch('/office.config.json', { headers: { 'X-Office-Token': token ?? '' } })).json(), one); call = demo((a, left, lot) => onState(structuredClone(a), config, { office: demoOffice(config, one), left: structuredClone(left), lot: structuredClone(lot) }), one).call; }
+if (isDemo) { const one = params.get('demo') === 'one'; config = original = demoConfig(await (await fetch('/office.config.json', { headers: { 'X-Office-Token': token ?? '' } })).json(), one); call = demo((a, left, lot) => onState(structuredClone(a), before ?? config, { office: demoOffice(config, one), left: structuredClone(left), lot: structuredClone(lot) }), one).call; }
 else if (inside) listen(); else lockedOut();
 globalThis.__tower = { tower, select, line, get views() { return views; }, get all() { return all; }, get sel() { return sel; } };
