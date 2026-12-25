@@ -14,11 +14,11 @@ Drag a free agent to a floor to hire them. Drop someone outside the building to 
 
 ## Start the easy way
 
-You don't need to know how to code. Copy this, paste it to the coding agent on your computer (Claude Code, Codex, Cursor or another), and put the address of this page where it says so. Then answer what it asks:
+You don't need to know how to code. Copy this, paste it to the coding agent on your computer (Claude Code, Codex, Cursor or another), and answer what it asks:
 
 ```
-Set up The Tower on this computer for me. It is at: PASTE THE ADDRESS HERE
-Read the file SETUP.md there first, and follow the part "For the agent".
+Set up The Tower on this computer for me: https://github.com/MichaelVanStan/the-tower
+Read https://raw.githubusercontent.com/MichaelVanStan/the-tower/main/SETUP.md first, and follow the part "For the agent".
 I am not a programmer: do the technical steps yourself, use plain words, and ask me before you install anything.
 ```
 
@@ -41,15 +41,16 @@ This starts the tower out of sight and opens it in your browser. There is nothin
 | `npm run open` | Starts the tower if it is not running, and opens it |
 | `npm run startup` | Does that each time you sign in, and opens Orca too. `npm run startup -- off` undoes it |
 | `npm run stop`, `npm run restart` | Stops it, or starts it again after an update. Open pages carry on by themselves |
+| `npm run check` | Says what is set up and what is not, and which name, color and furniture each project gets |
 | `npm start` | Runs it in this terminal instead, and prints your private link |
 
 To look around without Orca or agents, add `/?demo=1` to the address, or `/?demo=one` for a single project.
 
-- **Sorting** what agents say uses Claude Haiku through your own Claude Code login. Without Claude Code, the tower only looks for a question at the end.
+- **Sorting** what agents say uses Claude Haiku through your own Claude Code login. Without Claude Code, or with `"askClaude": false` in your settings, the tower only looks for a question at the end.
 - **Voice** is optional: `npm run voice` sets it up on this computer. It needs Python 3.10 to 3.14 and downloads about 2 GB, or 3.5 GB with an NVIDIA card. Without a card, `VOICE_MODEL=small npm run voice` is faster but makes more mistakes; start the tower with the same `VOICE_MODEL`.
-- **If Orca is not found**, set `ORCA_BIN` to where its command is. `PORT` changes the port, `CLAUDE_BIN` the Claude command.
+- **If Orca is not found**, set `ORCA_BIN` to where its command is. `"port"` in your settings changes the port, and `PORT` does so for one start. `CLAUDE_BIN` is the Claude command.
 
-**Safety.** The tower can type into your agents, so it only answers this computer, and only a browser that has your key. `npm run open` lets your browser in; after that it remembers. For another browser, use the private link that `npm start` prints, and never share that link. To lock out every browser, run `npm run stop`, delete `private/key`, then run `npm run open`. Do not put the tower on a network or behind a tunnel. To sort a finished thread, its title, the last thing you asked and the agent's last message go to Claude. The tower sends nothing else anywhere.
+**Safety.** The tower can type into your agents, so it only answers this computer, and only a browser that has your key. `npm run open` lets your browser in; after that it remembers. For another browser, use the private link that `npm start` prints, and never share that link. To lock out every browser, run `npm run stop`, delete `private/key`, then run `npm run open`. Do not put the tower on a network or behind a tunnel. To sort a finished thread, its title, the last thing you asked and the agent's last message go to Claude. When you move an idea to a floor, its conversation goes too, for a summary. `"askClaude": false` in your settings turns both off. The tower sends nothing else anywhere.
 
 ## One project, or many
 
@@ -149,7 +150,7 @@ In a thread, tap ` to talk, and tap it again to stop. Ctrl+` tells the tower wha
 
 - `look`: the folder name of a look for the whole tower, see [docs/packs.md](docs/packs.md). The choice in the panel wins.
 - `animations`: `system` (follow the computer's own setting), `always` or `never`. `foldQuietFloors`: `false` keeps every floor open.
-- `floors`: `auto`, `projects` or `threads`, as explained above. `openOrca`: `false` leaves Orca closed when the tower starts with your computer.
+- `floors`: `auto`, `projects` or `threads`, as explained above. `openOrca`: `false` leaves Orca closed when the tower starts with your computer. `port`: where the tower is, 4317 unless you change it; stop the tower first. `askClaude`: `false` sends nothing to Claude.
 - `staffRoomAfterHours`: how long someone with nothing open stays at their desk. `staffRoomHolds`: how many the staff room has room for. `sleepAfterHours`: when they fall asleep.
 - `packAwayAfterDays`, and `packAwayOpenAfterDays` for something unread, set aside or parked: when quiet threads are packed away. Someone who needs you never is. `ownFloorFromThreads`: how many desks make a floor of its own.
 - `afterReply`: `close`, `next` or `stay`. The choice in the window wins. `alerts`: `need` (everyone who needs you, and reminders), `now` (only what can't wait), `all` (also what is there to read) or `off`. Each browser asks before the first one, and the choice in the page wins. `bench`: the free agents the kitchen always has, a list of `claude`, `codex` or `cursor`. `later` and `quickReplies`: the choices offered.

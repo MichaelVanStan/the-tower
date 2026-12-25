@@ -5,7 +5,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { ROOT, PRIVATE as DATA, settings, defaults, problem } from './private.mjs';
+import { ROOT, PRIVATE as DATA, settings, defaults, problem, port } from './private.mjs';
 import { setAside } from './saved.mjs';
 import { orcaIn } from './orca.mjs';
 import { Lock } from './lock.mjs';
@@ -24,7 +24,7 @@ import { Packs } from './packs.mjs';
 import { transcribe } from './voice/voice.mjs';
 import { EXPECT } from './public/spoken.js';
 
-const PORT = Number(process.env.PORT ?? 4317);
+const PORT = port();
 const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 2500;
 const orca = orcaIn(20000);
@@ -191,5 +191,5 @@ async function answer(req, res) {
   if (file.endsWith('index.html')) body = body.toString().replace('__SYSTEM__', process.platform);
   reply(200, body, TYPES[path.extname(file)] ?? 'application/octet-stream');
 }
-server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. If the tower is already running, open http://localhost:${PORT}. Otherwise choose another port with PORT.` : e.message); process.exit(e.code === 'EADDRINUSE' ? 98 : 1); });
+server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. If the tower is already running, open http://localhost:${PORT}. Otherwise choose another with "port" in private/settings.json.` : e.message); process.exit(e.code === 'EADDRINUSE' ? 98 : 1); });
 server.listen(PORT, '127.0.0.1', () => console.log(`The tower is running. Open it with your private link, which each browser needs only once:\n\n  http://localhost:${PORT}/#key=${lock.key}\n\nDemo, no key needed: http://localhost:${PORT}/?demo=1`));

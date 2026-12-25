@@ -4,6 +4,8 @@
   "animations": "system",
   "floors": "auto",
   "openOrca": true,
+  "port": 4317,
+  "askClaude": true,
   "foldQuietFloors": true,
   "staffRoomAfterHours": 1,
   "staffRoomHolds": 6,

@@ -43,7 +43,7 @@ export class ThreadStore {
     const sortPart = async (from) => { const part = todo.slice(from, from + 6), { items } = await triage(part);
       for (const i of items) { i.id += from; const n = this.map[todo[i.id].id]; if (n?.sig !== sigs[i.id]) continue; n.about = i.about; if (!n.need || n.by === 'fallback') Object.assign(n, { need: i.need, headline: i.headline, replies: i.replies.slice(0, 3), urgent: i.urgent, by: 'model' }); } };
     try { await Promise.all([0, 6, 12].filter((from) => from < todo.length).map(sortPart)); }
-    catch (e) { console.error('Sorting failed, using the simple rule for now:', e.message); this.retryAt = Date.now() + 60000; }
+    catch (e) { if (!e.off) console.error('Sorting failed, using the simple rule for now:', e.message); this.retryAt = Date.now() + 60000; }
     for (const [k, a] of todo.entries()) { const n = this.map[a.id]; if (n?.sig === sigs[k] && !n.need) Object.assign(n, { need: a.question ? 'decide' : 'review', headline: a.question ?? null, by: 'fallback' }); if (n?.sig === sigs[k]) n.about ??= this.retryAt > Date.now() ? null : ''; }
     this.busy = false; this.save(); this.onChange();
   }
@@ -52,7 +52,7 @@ export class ThreadStore {
     if (this.looking || Date.now() < this.lookAt) return; const rank = (a) => Math.max(0, NEEDS.indexOf(this.note(a).need)), todo = agents.filter((a) => a.message && !a.failed && this.note(a) && !this.note(a).wants).sort((a, b) => rank(a) - rank(b)).slice(0, 6); if (!todo.length) return;
     this.looking = true; const put = (a, sig, got) => { const n = this.map[a.id]; if (n?.sig === sig) Object.assign(n, got); }, long = todo.filter((a) => { if (brief(a.message)) put(a, sigOf(a), { wants: [], points: [] }); return !brief(a.message); }), sigs = long.map(sigOf);
     const part = async (from) => { const some = long.slice(from, from + 2), { items } = await this.look(some); some.forEach((a, k) => { const i = items.find((x) => x.id === k); put(a, sigs[from + k], { wants: i?.wants ?? [], points: i?.points ?? [], when: i?.when ?? null }); }); this.save(); this.onChange(); };
-    const all = await Promise.allSettled([0, 2, 4].filter((from) => from < long.length).map(part)), bad = all.find((r) => r.status === 'rejected'); if (bad) { console.error('Could not pick out the questions:', bad.reason.message); this.lookAt = Date.now() + 60000; }
+    const all = await Promise.allSettled([0, 2, 4].filter((from) => from < long.length).map(part)), bad = all.find((r) => r.status === 'rejected'); if (bad) { if (!bad.reason.off) console.error('Could not pick out the questions:', bad.reason.message); this.lookAt = Date.now() + 60000; }
     this.looking = false; if (!long.length) { this.save(); this.onChange(); }
   }
   mark(a, what, { until, need, why } = {}) {

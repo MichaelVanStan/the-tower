@@ -18,4 +18,6 @@ export function settings() {
   const base = defaults(), mine = read(path.join(PRIVATE, 'settings.json'));
   return { ...base, ...mine, rooms: { ...plain(base.rooms), ...plain(mine.rooms) }, kitchen: { ...plain(base.kitchen), ...plain(mine.kitchen) }, logos: read(path.join(PRIVATE, 'logos.json')) };
 }
+// PORT wins, so a second tower can be tried beside the first.
+export const port = () => { const n = Number(process.env.PORT || settings().port); return Number.isInteger(n) && n > 0 && n < 65536 ? n : 4317; };
 export const problem = () => [...wrong.values()][0] ?? null;

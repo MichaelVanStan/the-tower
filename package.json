@@ -14,6 +14,7 @@
     "stop": "node launch.mjs stop",
     "restart": "node launch.mjs restart",
     "startup": "node launch.mjs startup",
+    "check": "node launch.mjs check",
     "test": "node --test test/*.test.mjs",
     "voice": "node voice/setup.mjs",
     "guard": "git config core.hooksPath .githooks",

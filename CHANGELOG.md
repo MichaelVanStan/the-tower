@@ -3,6 +3,7 @@
 ## Next
 
 - Set up by your own agent: copy the text in the README, paste it, and answer a few questions. `SETUP.md` is what the agent follows.
+- `npm run check` says what is set up and what is not. The port is a setting, and `"askClaude": false` keeps everything on your computer.
 - Looks for the whole tower: a folder with pictures and colors that you drop in and choose in the panel. How to make one is in `docs/packs.md`.
 - Web addresses in the conversation are links. They open in a new tab.
 
