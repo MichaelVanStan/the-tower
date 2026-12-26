@@ -25,7 +25,7 @@ Not goals: replacing Orca, running agents without you, or scoring how productive
 
 ## What each thread needs. **Built**
 
-When an agent finishes, Claude Haiku reads its last message and puts it in one pile, with a one-line headline, a reminder of what the thread is about, and up to three suggested replies. A second look lists its questions and key points (see Handling a run of threads). It takes about 7 seconds instead of 3, so the pile does not wait for it.
+When an agent finishes, Claude Haiku reads its last message and puts it in one pile, with a one-line headline, a reminder of what the thread is about, and up to three suggested replies. Press one and it is sent; if you have written something, it is added to that instead. A second look lists its questions and key points (see Handling a run of threads). It takes about 7 seconds instead of 3, so the pile does not wait for it.
 
 | Pile | Meaning | Where the agent goes |
 |---|---|---|

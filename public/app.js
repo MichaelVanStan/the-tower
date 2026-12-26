@@ -224,7 +224,7 @@ function refresh() {
     $('#need').querySelectorAll('[data-park]').forEach((b) => { b.onclick = () => { const v = find(sel), w = wantsOf(v)[b.dataset.park], i = w && parkedWant(v, w); if (i) unpark(i.id, 'drop'); else if (w) park(v, w); }; }); $('#need').querySelectorAll('[data-out]').forEach((b) => { b.onclick = () => outOfLot(b.dataset.out); });
     $('#need').querySelectorAll('[data-from]').forEach((b) => { b.onclick = () => { const i = lot.find((x) => x.id === b.dataset.from), m = $('#msg'); if (!i) return; m.value = pick(m.value, i, i.options[b.dataset.pick], true); pressed(); m.focus(); }; }); pressed(); place2(); }
   const chips = v.kind === 'blocked' ? ['1', '2', '3', '4', 'up', 'down', 'enter', 'esc'] : [...new Set([...(idle && !W.some((w) => w.options.length) ? n?.replies ?? [] : []), ...(config.quickReplies ?? [])])].slice(0, 6), cs = v.kind + JSON.stringify(chips);
-  if (cs !== chipSig) { chipSig = cs; $('#chips').innerHTML = (v.kind === 'blocked' ? '<span class="m">Press a key in the terminal:</span>' : '') + chips.map((c) => `<button>${esc(c)}</button>`).join(''); $('#chips').querySelectorAll('button').forEach((b, k) => { b.onclick = () => v.kind === 'blocked' ? act('key', { key: chips[k] }).then(screen) : fill(chips[k]); }); }
+  if (cs !== chipSig) { chipSig = cs; $('#chips').innerHTML = (v.kind === 'blocked' ? '<span class="m">Press a key in the terminal:</span>' : '') + chips.map((c) => `<button${v.kind === 'blocked' ? '' : ' title="Sends it. If you have written something, it is added to that instead"'}>${esc(c)}</button>`).join(''); $('#chips').querySelectorAll('button').forEach((b, k) => { b.onclick = (e) => { if (e.detail > 1 && !['up', 'down'].includes(chips[k])) return; if (v.kind === 'blocked') act('key', { key: chips[k] }).then(screen); else suggested(chips[k]); }; }); }
   if (v.prompt !== askOf) { askOf = v.prompt; asks = v.prompt ? [withPics(v.prompt)] : []; renderAsked(); } const ak = `${v.state}|${v.kind === 'free'}|${v.prompt}`; if (ak !== askKey) { askKey = ak; loadAsked(); }
   const ck = `${v.state}|${v.monitoring}|${v.tool}|${v.message}|${v.failed ? v.since : ''}`; if (ck !== convoKey) { convoKey = ck; renderTalk(); loadTalk(); } else renderTalk(); // the questions and key points come a little after the message
 }
@@ -246,6 +246,9 @@ function markWants(el, W) {
 }
 const sorter = (v) => ['blocked', 'failed'].includes(v.kind) ? '' : `<span class="sort">Wrong? It is: ${[['decide', 'a decision'], ['act', 'a task for me'], ['review', 'just to read'], ['none', 'nothing']].filter(([k]) => k !== v.note.need).map(([k, t]) => `<button class="link" data-need="${k}">${t}</button>`).join(' ')}</span>`;
 const fill = (t) => { const b = hiring ? $('#task') : $('#msg'); b.value = b.value.trim() ? `${b.value.trimEnd()} ${t}` : t; b.focus(); remindBar(b); };
+// A suggested reply is sent as you press it. If you have written something, or are talking, it joins your words and you send them.
+// The second press of a double click does nothing (see the chips above): by then the window may show someone else.
+function suggested(t) { if ($('#send').disabled) return; const mine = hiring || writing || $('#msg').value.trim(); fill(t); if (!mine) send(); }
 
 // Your last message, always in view above the conversation and the terminal, so you know what the answer is about. A short one
 // ("yes") also shows what it was an answer to. Opened up, it shows the whole message and what you said before it.
