@@ -27,10 +27,10 @@ test('working, sorting or running a background job keeps them at their desk', ()
   assert.equal(at(agent(5, null, { state: 'working', message: '' })), 'desk'); assert.equal(at(agent(5, null)), 'desk'); assert.equal(at(agent(5, 'none', { state: 'working', monitoring: true })), 'desk');
 });
 test('whoever has no conversation is awake at their desk, however long it takes', () => {
-  const clear = { message: '', title: null }; for (const hours of [0.1, 1.1, 20]) for (const off of [false, true]) assert.equal(how(agent(hours, null, { ...clear, off })), 'free at the desk');
+  const clear = { message: '', title: null }; for (const hours of [0.1, 1.1, 20]) assert.equal(how(agent(hours, null, clear)), 'free at the desk');
 });
-test('a fresh start or a new hire keeps the floor open for a while; someone you cleared and are done with does not', () => {
-  const clear = { message: '', title: null }, open = (...x) => see(...x).fresh; assert.equal(open(agent(0.9, null, clear)), true); assert.equal(open(agent(1.1, null, clear)), false); assert.equal(open(agent(1.1, null, clear), { sleepAfterHours: 4 }), true); assert.equal(open(agent(0.1, null, { ...clear, off: true })), false);
+test('someone cleared, or a new hire, keeps the floor open for a while', () => {
+  const clear = { message: '', title: null }, open = (...x) => see(...x).fresh; assert.equal(open(agent(0.9, null, clear)), true); assert.equal(open(agent(1.1, null, clear)), false); assert.equal(open(agent(1.1, null, clear), { sleepAfterHours: 4 }), true);
   const hired = agent(5, null, { ...clear, hired: { at: now - 5 * H } }); assert.equal(open(hired), true); assert.equal(open(hired, {}, new Set(['a'])), false);
 });
 test('nobody on a project looks like someone else there', () => {
@@ -54,7 +54,7 @@ test('nobody disappears, however long they are quiet', () => {
 test('desks: whoever is awake sits by the elevator, and the longest asleep at the far end', () => {
   const team = (...L) => L.map(([id, ...x]) => see({ ...agent(...x), id, hired: { at: Number(id.slice(1)) } })).sort(nearest).map((v) => v.id).join(' '), work = { state: 'working', message: '' }, clear = { message: '', title: null };
   assert.equal(team(['a1', 50, 'none'], ['a2', 5, 'none'], ['a3', 3, null, work], ['a4', 0.5, 'none'], ['a5', 9, 'decide'], ['a6', 0.1, null, work]), 'a3 a4 a5 a6 a2 a1'); // awake: in the order they came, so a reply moves nobody
-  assert.equal(team(['a1', 2, null, clear], ['a2', 4, 'none'], ['a3', 30, 'review', {}, { seenAt: null }], ['a4', 6, 'none', { state: 'working', monitoring: true }], ['a5', 0.1, null, { ...clear, off: true }]), 'a3 a4 a5 a1 a2'); // cleared: awake, but with nothing to do
+  assert.equal(team(['a1', 2, null, clear], ['a2', 4, 'none'], ['a3', 30, 'review', {}, { seenAt: null }], ['a4', 6, 'none', { state: 'working', monitoring: true }], ['a5', 0.1, null, clear]), 'a3 a4 a5 a1 a2'); // cleared: awake, but with nothing to do
   assert.equal(team(['a2', 5, 'none'], ['a1', 5, 'none']), 'a1 a2'); const now = [{ id: 'new', kind: 'starting', hired: { at: 9 } }, see(agent(5, 'none'))].sort(nearest); assert.equal(now[0].id, 'new');
 });
 const pack = { packAwayAfterDays: 3, packAwayOpenAfterDays: 7 };

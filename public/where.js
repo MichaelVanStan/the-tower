@@ -16,7 +16,7 @@ export function classify(a, config, used = new Set(), now = Date.now()) {
   else kind = n.need === 'review' && !n.seenAt ? 'report' : 'settled';
   if (kind === 'settled' && a.monitoring) kind = 'watching'; // nothing for you, but its background job is still going
   const waited = kind === 'parked' ? now - n.parkedAt : age, joined = a.hired && now - a.hired.at < 12 * HOUR && a.since - a.hired.at < 18e4 && !used.has(a.id); // joined: a new hire who has had nothing to do yet
-  const fresh = kind === 'free' ? joined || (!a.off && waited < rest) : ['settled', 'parked'].includes(kind) && waited < rest; if (kind === 'settled' && !fresh) kind = 'asleep'; // fresh keeps their floor open. `off`: you cleared them and were done with them
+  const fresh = kind === 'free' ? joined || waited < rest : ['settled', 'parked'].includes(kind) && waited < rest; if (kind === 'settled' && !fresh) kind = 'asleep'; // fresh keeps their floor open
   const room = config.rooms[a.repo] ?? {}, busy = kind === 'working', isOpen = place === 'queue' || ['report', 'later', 'parked'].includes(kind);
   const days = isOpen ? config.packAwayOpenAfterDays : config.packAwayAfterDays, packed = days > 0 && !busy && !room.keep && place !== 'queue' && waited > DAY * days; // off unless your settings say so. Someone who needs you never disappears
   // The board: Important means the agent cannot go on without you, it is time-sensitive, or you asked for it now. Upcoming can wait.

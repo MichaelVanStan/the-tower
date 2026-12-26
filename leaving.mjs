@@ -23,7 +23,7 @@ function lastSaid(file) {
   } finally { fs.closeSync(fd); }
 }
 export class Leaving {
-  constructor(dir, orca, hires) { Object.assign(this, { orca, hires, file: path.join(dir, 'left.json'), cleared: new Map(), off: new Map() }); this.left = load(this.file, []); }
+  constructor(dir, orca, hires) { Object.assign(this, { orca, hires, file: path.join(dir, 'left.json'), cleared: new Map() }); this.left = load(this.file, []); }
   save() { this.left = this.left.slice(0, KEEP); save(this.file, this.left); }
   list() { return this.left.map(({ id, repo, workspace, title, about, at }) => ({ id, repo, workspace, title, about, at })); }
   async conversation(a) {
@@ -34,15 +34,12 @@ export class Leaving {
     const same = []; for (const { f } of files) { const { said, text } = lastSaid(path.join(dir, f)); if (want.length < 200 ? said === want : said.startsWith(want)) { if (a.title && text.includes(`Title":${JSON.stringify(a.title)}`)) return f.slice(0, -6); same.push(f.slice(0, -6)); } }
     return same.length === 1 ? same[0] : null; // two that ended with the same words and no title to tell them apart: better to say so than to bring back the wrong one
   }
-  // Someone you cleared because you were done with them does not keep their floor open, until they have work again. `off`: since when.
-  isOff(a) { return this.off.has(a.terminal); }
-  settle(agents, now = Date.now()) { for (const [t, at] of this.off) { const a = agents.find((x) => x.terminal === t); if (!a || (now - at > 1e4 && a.since > at && (a.message || a.title || a.state !== 'done'))) this.off.delete(t); } } // Orca can show the old conversation for a moment longer
-  // `ask` comes back instead of acting when something would be lost; the page then asks once. `stay`: you go on with them right away.
-  async clear(a, force, stay) {
+  // `ask` comes back instead of acting when something would be lost; the page then asks once.
+  async clear(a, force) {
     if (!a.terminal?.startsWith('term_')) throw new Error('this one is a chat, so clear it in Orca');
     if (!CLEAR[a.type]) throw new Error('the tower can only clear Claude and Codex'); if (a.state !== 'done' && !a.monitoring) throw new Error('it is in the middle of something'); if (!a.message && !a.title) throw new Error('it is already clear');
     const conv = await this.conversation(a); if (!conv && !force) return { ask: 'lost' };
-    await this.orca('terminal', 'send', '--terminal', a.terminal, `--text=${CLEAR[a.type]}`, '--enter'); if (conv) this.cleared.set(a.terminal, conv); if (stay) this.off.delete(a.terminal); else this.off.set(a.terminal, Date.now()); return { cleared: true, undo: !!conv };
+    await this.orca('terminal', 'send', '--terminal', a.terminal, `--text=${CLEAR[a.type]}`, '--enter'); if (conv) this.cleared.set(a.terminal, conv); return { cleared: true, undo: !!conv };
   }
   async unclear(a) {
     const conv = this.cleared.get(a.terminal); if (!conv) throw new Error('that conversation is no longer at hand. Type /resume in its terminal.'); if (a.message || (a.state !== 'done' && !a.monitoring)) throw new Error('it has already started something new. Type /resume in its terminal.');

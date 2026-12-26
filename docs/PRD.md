@@ -170,7 +170,7 @@ The kitchen is for everyone without a project. Loose threads and ideas sit at it
 
 Someone with nothing open falls asleep at their desk, snoring: nothing you need to answer, read or come back to, no background job, and no activity for an hour (`sleepAfterHours`). Nothing is closed. Asleep means that there is a conversation here, on hold, for example because you are waiting for something yourself. A message wakes them.
 
-**You decide who stays.** Sleepers stay in view, however long it takes, so they are a reminder to go on, start a new thread, clear or let go. Someone you cleared has nothing to sleep on: they sit there awake, ready for new work.
+**You decide who stays.** Sleepers stay in view, however long it takes, so they are a reminder to go on, clear or let go. Someone you cleared has nothing to sleep on: they sit there awake, ready for new work.
 
 Until December 2026 they went to a staff room on the ground floor. It held six, and everyone after that went home and out of sight, so threads got lost.
 
@@ -181,8 +181,7 @@ There are eleven people, and everyone on a project wears the same shirt. So a fa
 ## Clearing and letting go. **Built**
 
 - **Done** ticks off what a thread wants from you. The conversation stays.
-- **New thread** ends the conversation and starts over with the same person at the same desk. The window stays open for your first message, and what you had typed is still in the box. Sending `/clear` does the same, and so does typing it in the terminal or in Orca. If nothing comes for an hour, their floor may fold. Undo brings the conversation back.
-- **Clear** ends the conversation and keeps the worker on the project. The window closes, and they wait at their desk for new work. Undo brings the conversation back.
+- **Clear** ends the conversation, and nothing else. The same person stays at the same desk, the window stays open for your next message, and what you had typed is still in the box. Sending `/clear` does the same, and so does typing it in the terminal or in Orca. If nothing comes for an hour, their floor may fold. Undo brings the conversation back. There used to be a "New thread" button beside it that did nearly the same; it is gone.
 - **Let go** closes the worker's session. They leave by the street door. The workspace, its files and its branch stay in Orca. You can also drag someone to the door.
 - **Drag someone outside the building** to take them off their project. They parachute down in a plain shirt and walk to the kitchen as a free agent, and their desk goes. An agent can't move between projects, because its session runs inside one workspace, so this closes the session just as Let go does. Undo sends the same person back with their conversation. If you are asked first and do nothing, they walk back to their desk.
 - **Manage workers (M)** lists everyone, quietest first, to let go or clear several at once. "Let go earlier" there brings people back with their conversation.
@@ -202,7 +201,7 @@ It runs on this computer, so audio never leaves it. With an NVIDIA card, a 7-sec
 - **In a reply.** End with the word Tower: "Use the quick one. Tower, send it." The first sentence is the reply, the second is done. Without "Tower" the words stay words, because "Done." and "Next." can just as well be your answer to an agent.
 - **All or nothing.** The whole sentence has to be a command. "Next week we ship" does nothing, and says so.
 - **Names.** A thread is found by its project, workspace, title or subject, also when a letter is heard wrong. If several projects fit, it asks which one. If one project has several threads, it opens the one that needs you, or else the latest.
-- **Nothing you can't take back.** Done, Later, Park and a new thread come with Undo, and "undo" works too. "Send it" is the exception. A new worker's card is filled in, but nobody starts until you say "start work". Letting people go takes a click.
+- **Nothing you can't take back.** Done, Later, Park and Clear come with Undo, and "undo" works too. "Send it" is the exception. A new worker's card is filled in, but nobody starts until you say "start work". Letting people go takes a click.
 - **Reading aloud** gives the headline, the key points and the questions, or the list of who needs you. It uses the computer's own voice; one that sends the words to a server is never used.
 - **Limit:** English only, and it does not listen in the background.
 

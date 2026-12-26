@@ -60,7 +60,7 @@ const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: 
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
 const noted = (a) => { const n = threads.note(a); return n && { ...n, parkedAt: lot.since(a, n.sig) }; };
 function push(force) {
-  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a), off: leaving.isOff(a) })), lot: lot.open, error: state.error, config: config(), problem: problem() ?? packs.problem ?? setAside(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
+  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a) })), lot: lot.open, error: state.error, config: config(), problem: problem() ?? packs.problem ?? setAside(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
   if (!force && body === lastSent) return;
   lastSent = body;
   for (const c of clients) c.write(`data: ${body}\n\n`);
@@ -68,7 +68,7 @@ function push(force) {
 let polling = false;
 async function poll() {
   if (polling) return; polling = true;
-  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); leaving.settle(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); }
+  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); }
   catch (e) { state.error = String(e.message).slice(0, 300); }
   polling = false; try { rooms.meet(projects(), ideas.merge(repos, settings())); nooks.meet(state.agents.filter((a) => (!a.main || a.title) && a.repo !== ideas.name(repos, settings())).map((a) => ({ key: roomKey(a), name: a.main ? a.title : a.workspace, of: a.repo }))); push(); } catch (e) { console.error('config error:', e.message); }
 }
@@ -104,8 +104,8 @@ const actions = {
     const a = known(b.terminal), n = threads.note(a), at = ideas.find(repos, settings()); if (!at || a.repo !== at.displayName) throw new Error('only an idea can move to a floor'); if (b.project === at.id) throw new Error('choose a project');
     const r = await moving.move(a, b, { office: office(), folder: ideas.folder(settings()), about: threads.about(a), now: () => known(b.terminal) }, orcaIn(180000), () => push()); if (n && !r.stays) lot.settle(a, n.sig); return r; // parked or not, it has been taken up
   },
-  // Clear ends the conversation and keeps the worker, who stays at their desk; `stay` means that you go on with them right away; leave closes the worker's terminal and keeps the workspace.
-  async clear({ terminal, force, stay }) { const a = known(terminal), r = await leaving.clear(a, force === true, stay === true); if (!r.ask) threads.lost(a); return r; },
+  // Clear ends the conversation and keeps the worker, who stays at their desk; leave closes the worker's terminal and keeps the workspace.
+  async clear({ terminal, force }) { const a = known(terminal), r = await leaving.clear(a, force === true); if (!r.ask) threads.lost(a); return r; },
   unclear: ({ terminal }) => leaving.unclear(known(terminal)),
   async leave({ terminal, force, ch }) { const a = known(terminal), r = await leaving.leave(a, force === true, ch, threads.about(a)); if (!r.ask) threads.lost(a); return r; },
   rehire: (b) => leaving.rehire(b, office(), orcaIn(180000), () => state.agents, () => push()),

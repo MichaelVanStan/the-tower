@@ -10,6 +10,8 @@
 - Point at someone in the tower to see what they are doing right now, or what they need from you: each question with its answers, also the one on the screen of an agent that stopped halfway.
 - Looks for the whole tower. Choose **Look** in the panel: a space station, a medieval castle, or the original. Add your own as a folder with pictures and colors; `docs/packs.md` says how.
 - Twelve more rooms for a floor: clinic, classroom, greenhouse, garage, shop, gym, film set, law office, warehouse, space mission, castle and beach. You now choose a room by its picture. Floors you already have keep theirs.
+- One **Clear**: it ends the conversation and leaves the person at their desk, with the window open for your next message. "New thread" did nearly the same, so that button is gone. Say "clear" or "new thread" to the tower for it.
+- A microphone on every button you can talk to, and a bell on Alerts, crossed out while they are off.
 - Web addresses in the conversation are links. They open in a new tab.
 
 ## 1.0.0
