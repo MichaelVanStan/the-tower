@@ -5,12 +5,11 @@
 // Below the street is the parking lot (lot.js), once you park something: a van for each thing you will act on later.
 import { Office, still, hash, toolIcon } from './office.js';
 import { Lift } from './lift.js';
+import { inKitchen, oldest, nearest } from './where.js';
 import { Bench } from './bench.js';
-import { inKitchen } from './where.js';
 import { faceFor, given } from './faces.js';
 import { emblem } from './logos.js';
 const SLAB = 12, SIGN = 12, FH = 88, SHAFT = 64, CAR = 58, PITCH = 74, TOP = 22, GROUND = 16, MAXDESKS = 6, WALK = 62, STEP = 4, BOARD = 142, STRIP = 38, RAIL = 6, STAND = 30, LOT = 30, VAN = 34, BAY = 42, DOOR = 34; // STEP: pixels walked per frame, so feet do not slide
-const oldest = (a, b) => (a.hired?.at ?? 0) - (b.hired?.at ?? 0) || a.id.localeCompare(b.id); // new hires take the next desk along
 const EXTRA = { plus: ['.......', '...#...', '...#...', '.#####.', '...#...', '...#...', '.......'] };
 // What people hold up when they want something from you. Words, because icons had to be guessed.
 const SIGNS = { blocked: ['Input', '#ef5b4c', '#fff'], failed: ['Failed', '#ef5b4c', '#fff'], decide: ['Answer', '#f2b63c', '#241f2b'], act: ['To do', '#f2b63c', '#241f2b'], back: ['Back', '#f2b63c', '#241f2b'], report: ['Read', '#8fc3ff', '#14202e'], later: ['Later', '#e9e2d3', '#5d5668'], parked: ['Parked', '#2f6fd0', '#fff'], leaving: ['Bye', '#e9e2d3', '#5d5668'] };
@@ -47,7 +46,7 @@ export class Tower extends Office {
     const own = this.config.ownFloorFromThreads ?? 3, floors = [], small = [], loose = [], seen = this.visited(), wait = []; this.pend = [];
     const unit = (repo, part) => { const up = part.some((v) => this.up(v)), move = seen.has(repo) || part.some((v) => this.stirring(v)), held = this.opened === repo; if (up && held) this.opened = null; if (move && !up && !held) wait.push({ repo, part }); return { repo, k: 0, part, open: up || move || held || this.config.foldQuietFloors === false, held: held && !up }; };
     for (const [repo, vs] of by) if (this.kitchenHas(repo)) loose.push(...vs);
-    for (const repo of new Set([...Object.keys(this.config.rooms), ...by.keys()])) { const vs = by.get(repo); if (!vs || this.kitchenHas(repo)) continue; const u = unit(repo, vs), max = u.open ? MAXDESKS : 14;
+    for (const repo of new Set([...Object.keys(this.config.rooms), ...by.keys()])) { const vs = by.get(repo); if (!vs || this.kitchenHas(repo)) continue; vs.sort(nearest); const u = unit(repo, vs), max = u.open ? MAXDESKS : 14;
       if (vs.length && vs.length >= own) for (let i = 0; i < vs.length; i += max) floors.push(Object.assign([{ ...u, k: i, part: vs.slice(i, i + max) }], { wide: true })); else small.push(u); }
     while (small.length) floors.push(small.splice(0, 2)); floors.push(Object.assign([{ repo: '~kitchen', k: 0, part: loose, open: true }], { wide: true })); // the kitchen is always open, and always the ground floor
     this.pend = wait; const strip = (f) => f.every((u) => !u.open), tall = this.tall = [FH, ...floors.map((f) => (strip(f) ? STRIP : FH))];
@@ -90,7 +89,7 @@ export class Tower extends Office {
       if (!a) { const ch = faceFor(v, [...this.actors.values()]); if (v.kind === 'temp') v.ch = ch; // whoever has a face already goes first, so nobody is given the same one
         a = { ch, x: t.x, f: t.f, stage: null, rest: false }; this.actors.set(v.id, a); }
       const key = `${t.f},${t.x}`, enters = fresh && v.enters; if (enters) Object.assign(a, { f: this.gf, x: this.in0 + this.IW - 14 }); // the next free agent comes in from the street
-      if (a.key !== key && !a.carried && !a.air) { if (still.matches || (fresh && !enters) || (a.key === undefined && a.rest && a.goal.zone === t.zone) || (a.rest && a.goal.zone === 'desk' && t.zone === 'desk')) Object.assign(a, { f: t.f, x: t.x, stage: null, rest: true, face: t.face }); else a.rest = false; a.key = key; }
+      if (a.key !== key && !a.carried && !a.air) { if (still.matches || (fresh && !enters) || (a.key === undefined && a.rest && a.goal.zone === t.zone) || (a.rest && a.goal.zone === 'desk' && t.zone === 'desk' && a.f === t.f)) Object.assign(a, { f: t.f, x: t.x, stage: null, rest: true, face: t.face }); else a.rest = false; a.key = key; }
       a.goal = t; a.v = v; a.repo = v.repo; a.y ??= this.bases[a.f]; }
   }
   move(dt) {

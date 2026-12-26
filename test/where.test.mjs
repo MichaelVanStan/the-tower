@@ -1,7 +1,7 @@
 // Where each person waits, and who is free in the kitchen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify } from '../public/where.js';
+import { classify, nearest } from '../public/where.js';
 import { faceFor } from '../public/faces.js';
 import { Bench, MOST } from '../public/bench.js';
 
@@ -48,9 +48,19 @@ test('kitchen threads stay in the kitchen', () => {
   for (const a of [agent(5, 'none', { repo: 'scratchpad' }), agent(30, 'none', { repo: 'scratchpad' }), agent(5, null, { repo: 'scratchpad', message: '', title: null })]) assert.equal(at(a), 'desk');
   assert.equal(at(agent(5, 'decide', { repo: 'scratchpad' })), 'queue');
 });
-test('quiet threads are packed away, unless the project is kept', () => {
-  assert.equal(at(agent(80, 'none')), 'packed'); assert.equal(how(agent(80, 'none', { repo: 'keeper' })), 'asleep at the desk'); assert.equal(at(agent(80, 'review', {}, { seenAt: null })), 'desk'); assert.equal(at(agent(24 * 8, 'review', {}, { seenAt: null })), 'packed');
-  assert.equal(classify(agent(80, 'none'), config, undefined, now).place, 'desk'); // shown again, they are asleep on their own floor
+test('nobody disappears, however long they are quiet', () => {
+  for (const days of [4, 30, 400]) { assert.equal(how(agent(24 * days, 'none')), 'asleep at the desk'); assert.equal(how(agent(24 * days, 'review', {}, { seenAt: null })), 'report at the desk'); assert.equal(how(agent(24 * days, null, { message: '', title: null })), 'free at the desk'); }
+});
+test('desks: whoever is awake sits by the elevator, and the longest asleep at the far end', () => {
+  const team = (...L) => L.map(([id, ...x]) => see({ ...agent(...x), id, hired: { at: Number(id.slice(1)) } })).sort(nearest).map((v) => v.id).join(' '), work = { state: 'working', message: '' }, clear = { message: '', title: null };
+  assert.equal(team(['a1', 50, 'none'], ['a2', 5, 'none'], ['a3', 3, null, work], ['a4', 0.5, 'none'], ['a5', 9, 'decide'], ['a6', 0.1, null, work]), 'a3 a4 a5 a6 a2 a1'); // awake: in the order they came, so a reply moves nobody
+  assert.equal(team(['a1', 2, null, clear], ['a2', 4, 'none'], ['a3', 30, 'review', {}, { seenAt: null }], ['a4', 6, 'none', { state: 'working', monitoring: true }], ['a5', 0.1, null, { ...clear, off: true }]), 'a3 a4 a5 a1 a2'); // cleared: awake, but with nothing to do
+  assert.equal(team(['a2', 5, 'none'], ['a1', 5, 'none']), 'a1 a2'); const now = [{ id: 'new', kind: 'starting', hired: { at: 9 } }, see(agent(5, 'none'))].sort(nearest); assert.equal(now[0].id, 'new');
+});
+const pack = { packAwayAfterDays: 3, packAwayOpenAfterDays: 7 };
+test('quiet threads are packed away if your settings say so, unless the project is kept', () => {
+  assert.equal(at(agent(80, 'none'), pack), 'packed'); assert.equal(how(agent(80, 'none', { repo: 'keeper' }), pack), 'asleep at the desk'); assert.equal(at(agent(80, 'review', {}, { seenAt: null }), pack), 'desk'); assert.equal(at(agent(24 * 8, 'review', {}, { seenAt: null }), pack), 'packed');
+  assert.equal(at(agent(24 * 8, 'review', {}, { seenAt: null }), { packAwayAfterDays: 3 }), 'desk'); assert.equal(see(agent(80, 'none'), pack).place, 'desk'); // shown again, they are asleep on their own floor
 });
 
 const types = (b) => b.people.map((p) => p.type).join(), LEAST = ['claude', 'claude', 'codex'];

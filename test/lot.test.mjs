@@ -51,8 +51,8 @@ test('someone parked goes back to their desk, whatever they wanted', () => {
   for (const need of ['decide', 'act', 'review', 'none']) { const v = at(3, { need, parkedAt: now - 1000 }); assert.deepEqual([v.kind, v.place, v.board, v.isOpen, v.lit], ['parked', 'desk', null, true, false], need); }
   assert.equal(at(3, { parkedAt: now }, { state: 'blocked' }).kind, 'parked'); assert.equal(at(3, { parkedAt: now }, { state: 'working' }).kind, 'working'); assert.equal(at(3, { doneAt: now - 5, parkedAt: now }).kind, 'parked');
 });
-test('their floor stays open for an hour, and they are packed away a week after you parked them', () => {
-  assert.ok(at(30, { parkedAt: now - 0.5 * H }).fresh); assert.ok(!at(30, { parkedAt: now - 2 * H }).fresh); const days = (n) => at(24 * 30, { parkedAt: now - n * 24 * H }).packed; assert.equal(days(0), false); assert.equal(days(6), false); assert.equal(days(8), true);
+test('their floor stays open for an hour, and they are packed away only if your settings say so', () => {
+  assert.ok(at(30, { parkedAt: now - 0.5 * H }).fresh); assert.ok(!at(30, { parkedAt: now - 2 * H }).fresh); const days = (n, set) => at(24 * 30, { parkedAt: now - n * 24 * H }, {}, set).packed, week = { packAwayOpenAfterDays: 7 }; assert.equal(days(300), false); assert.equal(days(0, week), false); assert.equal(days(6, week), false); assert.equal(days(8, week), true);
 });
 test('a reminder has a time and stays until you are done with it, also when its thread is gone', () => {
   const lot = new Lot(), H = 36e5, t = Date.now(), own = lot.remind({ text: ' Call the bank ', until: t + H }), from = lot.remind({ text: 'Check the draft', until: t + H, about: 'The draft' }, a); assert.deepEqual([own.kind, own.text, own.repo, own.agent], ['remind', 'Call the bank', '', undefined]); assert.ok(belongs(from, a)); assert.deepEqual([from.about, from.title], ['The draft', 'Checkout flow']);

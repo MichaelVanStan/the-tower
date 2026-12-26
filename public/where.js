@@ -18,8 +18,14 @@ export function classify(a, config, used = new Set(), now = Date.now()) {
   const waited = kind === 'parked' ? now - n.parkedAt : age, joined = a.hired && now - a.hired.at < 12 * HOUR && a.since - a.hired.at < 18e4 && !used.has(a.id); // joined: a new hire who has had nothing to do yet
   const fresh = kind === 'free' ? joined || (!a.off && waited < rest) : ['settled', 'parked'].includes(kind) && waited < rest; if (kind === 'settled' && !fresh) kind = 'asleep'; // fresh keeps their floor open. `off`: you cleared them and were done with them
   const room = config.rooms[a.repo] ?? {}, busy = kind === 'working', isOpen = place === 'queue' || ['report', 'later', 'parked'].includes(kind);
-  const packed = !busy && !room.keep && place !== 'queue' && waited > DAY * (isOpen ? config.packAwayOpenAfterDays ?? 7 : config.packAwayAfterDays ?? 3); // someone who needs you never disappears
+  const days = isOpen ? config.packAwayOpenAfterDays : config.packAwayAfterDays, packed = days > 0 && !busy && !room.keep && place !== 'queue' && waited > DAY * days; // off unless your settings say so. Someone who needs you never disappears
   // The board: Important means the agent cannot go on without you, it is time-sensitive, or you asked for it now. Upcoming can wait.
   const board = place === 'queue' ? n.urgent || back || ['blocked', 'failed', 'decide'].includes(kind) ? 'now' : 'next' : kind === 'later' ? 'next' : kind === 'report' ? 'read' : null;
   return { ...a, board, urgent: board === 'now' && !!n.urgent, since, kind, place, age, isOpen, back, packed, star: !!room.star, seen: !!n?.seenAt, fresh, lit: busy || (isOpen && kind !== 'parked') || kind === 'sorting' }; // parked: it can wait, so it keeps no lights on
 }
+// Who gets the next desk along: new hires, after everyone who was there.
+export const oldest = (a, b) => (a.hired?.at ?? 0) - (b.hired?.at ?? 0) || a.id.localeCompare(b.id);
+// The desks on a floor, from the elevator: first whoever is awake with something going on, in the order they came, so a reply
+// moves nobody. Then the rest, the longest quiet at the far end. So people change desks only when they fall asleep or wake up.
+const awake = (v) => !!(v.lit || v.fresh || ['starting', 'watching'].includes(v.kind));
+export const nearest = (a, b) => awake(b) - awake(a) || (awake(a) ? 0 : b.since - a.since) || oldest(a, b);

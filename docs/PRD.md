@@ -106,7 +106,8 @@ A message from your computer when someone starts to need you while you are looki
 
 - Three or more threads get their own floor. Smaller projects share one, two to a floor.
 - Lights go off when nobody on that floor is working and nothing there needs you.
-- After 3 quiet days a thread is packed away and its empty floor disappears. If something is still unread, set aside or parked, that takes 7 days, and the parking lot still lists it after that. Someone who needs you is never packed away: they stay in the penthouse until you answer, press Done, set it aside or park it.
+- Every thread stays in view until you let it go, however long it is quiet. Hiding the old ones made it easy to forget them; a floor of sleepers asks for a decision.
+- If you would rather have them out of sight, `packAwayAfterDays` hides quiet threads after so many days, and their floor when it is empty. `packAwayOpenAfterDays` does that for what is unread, set aside or parked; the parking lot still lists it. Someone who needs you is never packed away: they stay in the penthouse until you answer, press Done, set it aside or park it.
 - A background job alone does not keep the lights on.
 - Packed-away threads stay listed with a count of open items, and return as soon as there is activity.
 - `"keep": true` on a project stops it from being packed away. `"star": true` moves it up the line.
@@ -132,10 +133,11 @@ The top floor is yours, because that is where things get decided. Agents who nee
 ## Floors. **Built**
 
 - **Automatic.** A project gets a floor with its first thread: a readable name, the color least like the ones in use, its first letter as a logo, and furniture chosen from words in its name. It keeps that look from then on. Only projects marked as loose go to the kitchen.
-- **Your own look.** The three dots on a sign, or the Floors button: name, color, furniture, logo, star, never pack away, or no floor. Changes show in the tower while you choose. There are 25 rooms, shown as small pictures: lab, bank, newsroom, garage, shop, clinic, classroom, greenhouse, gym, film set, law office, warehouse, beach and more.
+- **Your own look.** The three dots on a sign, or the Floors button: name, color, furniture, logo, star, or no floor. Changes show in the tower while you choose. There are 25 rooms, shown as small pictures: lab, bank, newsroom, garage, shop, clinic, classroom, greenhouse, gym, film set, law office, warehouse, beach and more.
 - **Quiet floors fold** to a strip with the name and whoever is asleep. Quiet means nobody working, nothing waiting for you, nothing finished in the last hour and nobody walking there. It opens when something happens, when someone is dropped on it, or when you click it. One floor at a time stays open by hand. Projects keep their order, so nothing jumps around.
 - **The penthouse stays in view** while the rest scrolls, and still takes clicks and drags.
-- **Everyone has a desk,** also whoever has nothing open. Nobody leaves the picture because a room is full; only threads that are packed away do.
+- **Everyone has a desk,** also whoever has nothing open. Nobody leaves the picture because a room is full or because they are quiet.
+- **Busy desks are by the elevator.** On each floor, whoever is awake with something going on sits nearest to it, in the order they came. After them come those asleep, parked or cleared, the longest quiet at the far end. So the distance from the elevator says how long ago something happened, and people who go up to you have a short walk. A reply moves nobody: people change desks only when they fall asleep, are cleared, or start again. Kitchen tables have no such order.
 - **Another look for the whole tower.** A folder with pictures and colors, in the private folder or in the project, chosen in the panel. It changes the building, the penthouse, the kitchen, furniture, people and the city; floors keep their project's color. Whatever a pack leaves out stays as in the original, and nothing in it is ever run. A space station and a medieval castle come with the tower; people keep their faces and change clothes. Names stay the same in every look (penthouse, kitchen), so nobody has to learn them again. See [packs.md](packs.md).
 - **Later:** separate buildings for work, clients and personal, once there are 20 or more active projects.
 
@@ -168,7 +170,7 @@ The kitchen is for everyone without a project. Loose threads and ideas sit at it
 
 Someone with nothing open falls asleep at their desk, snoring: nothing you need to answer, read or come back to, no background job, and no activity for an hour (`sleepAfterHours`). Nothing is closed. Asleep means that there is a conversation here, on hold, for example because you are waiting for something yourself. A message wakes them.
 
-**You decide who stays.** Until they are packed away after 3 quiet days, sleepers stay in view, so they are a reminder to go on, start a new thread, clear or let go. Someone you cleared has nothing to sleep on: they sit there awake, ready for new work.
+**You decide who stays.** Sleepers stay in view, however long it takes, so they are a reminder to go on, start a new thread, clear or let go. Someone you cleared has nothing to sleep on: they sit there awake, ready for new work.
 
 Until December 2026 they went to a staff room on the ground floor. It held six, and everyone after that went home and out of sight, so threads got lost.
 
