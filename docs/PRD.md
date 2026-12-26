@@ -33,7 +33,7 @@ When an agent finishes, Claude Haiku reads its last message and puts it in one p
 | Failed | Stopped on an error and could not answer, such as a model it may not use. The reason is shown | Penthouse |
 | Needs an answer | Cannot continue until you choose or approve | Penthouse |
 | To do | You must do something: sign in, send, test, pay | Penthouse |
-| To read | Finished, and worth knowing | Stays at the desk with a "Read" sign |
+| To read | Finished, and worth knowing | Stays at the desk with an "Unread" sign |
 | Nothing needed | Finished, routine | Stays at the desk and settles by itself |
 
 **"Working" means working.** Orca keeps calling an agent "working" while a background job of its is still running, even when the agent itself stopped days ago. The tower goes by the agent's own turn: once that ends, its last message is sorted like any other. If it needs nothing, it is listed under "Only a background job running".
