@@ -13,6 +13,7 @@
 - One **Clear**: it ends the conversation and leaves the person at their desk, with the window open for your next message. "New thread" did nearly the same, so that button is gone. Say "clear" or "new thread" to the tower for it.
 - A microphone on every button you can talk to, and a bell on Alerts, crossed out while they are off.
 - Web addresses in the conversation are links. They open in a new tab.
+- "In short" is now at the end of an answer, right above what you can answer, and a thread opens there. Scroll up for the full message.
 - The sign over someone with something for you to read now says "Unread" instead of "Read".
 
 ## 1.0.0
