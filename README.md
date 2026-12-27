@@ -107,11 +107,14 @@ Everything that is yours is in `private/`, which git ignores. It is made on firs
 | N | Open the next thread that needs you | | R | Reply |
 | O | Open the last thread again | | D, L, P | Done, later, or park |
 | W | New worker | | T, B | Conversation or terminal, or both |
-| M | Manage workers | | F | Full screen |
-| ` | Tell the tower what to do | | Q | Your last message, in full |
-| ? | Every key and what it does | | Esc | Back to the tower |
+| A | Add a project | | F | Full screen |
+| M | Manage workers | | Q | Your last message, in full |
+| ` | Tell the tower what to do | | Esc | Back to the tower |
+| ? | Every key and what it does | | | |
 
 In a thread, tap ` to talk, and tap it again to stop. Ctrl+` tells the tower what to do from anywhere.
+
+**Adding a project.** Press Add project (A) and choose its folder, or type a name to make a new one. The list starts where most of your projects are, with what you made today on top. Then say what the first worker should do, and the project has its floor. In an empty folder, leave the Git box on for code: each worker then gets a copy of their own. A folder that has files stays as it is; without Git, its workers share it. Projects you add in Orca show up here too, within a minute.
 
 **Hiring and letting go.** Drag a free agent to a floor to hire them. Drag someone outside the building to take them off their project: their session closes, their desk goes, and they become a free agent in the kitchen. Drag them to the street door to let them go for good. Either way their workspace and files stay, and Undo brings a Claude conversation back.
 
@@ -170,7 +173,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `threads.mjs`, `triage.mjs`: what each thread needs, its questions and key points, and what you did about it.
 - `lot.mjs`, `public/lot.js`: the parking lot and reminders, on disk and what goes in and out of them.
 - `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
-- `rooms.mjs`: gives new projects their look, once, and keeps your changes. `packs.mjs`: finds the looks for the whole tower, and `public/pack.js` puts one on. `ideas.mjs`: the folder for ideas. `moving.mjs`: what a new worker gets when an idea moves to a floor.
+- `rooms.mjs`: gives new projects their look, once, and keeps your changes. `packs.mjs`: finds the looks for the whole tower, and `public/pack.js` puts one on. `projects.mjs`: the folders you choose a new project from. `ideas.mjs`: the folder for ideas. `moving.mjs`: what a new worker gets when an idea moves to a floor.
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
 - `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `links.js` the web addresses, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `spoken.js` knows the commands you can say, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
 - `voice/`: speech to text on this computer.

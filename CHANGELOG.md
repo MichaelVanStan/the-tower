@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Add project** (A): choose a folder in the tower, or make a new one, and go straight on to its first worker. You no longer need Orca for that. An empty folder can get Git, so each worker has a copy of their own. It is also at the end of the project list for a new worker, and for an idea that moves to a floor.
 - Set up by your own agent: copy the text in the README, paste it, and answer a few questions. `SETUP.md` is what the agent follows.
 - `npm run check` says what is set up and what is not. The port is a setting, and `"askClaude": false` stops the tower from sending anything to Claude.
 - Whoever has nothing open now sleeps at their own desk, snoring, until you send something, clear them or let them go. The staff room is gone, and so is its limit of six: after that people went home, and their threads were easy to forget. The kitchen is the ground floor now. `sleepAfterHours` is 1 instead of 12; `staffRoomAfterHours` and `staffRoomHolds` no longer do anything.

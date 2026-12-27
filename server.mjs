@@ -16,6 +16,7 @@ import { Rooms } from './rooms.mjs';
 import { SavedLot } from './lot.mjs';
 import { roomKey } from './public/one.js';
 import { Ideas } from './ideas.mjs';
+import { Projects } from './projects.mjs';
 import { Moving } from './moving.mjs';
 import { sumUp } from './triage.mjs';
 import { lastAsks, trailingQuestion } from './asked.mjs';
@@ -29,8 +30,8 @@ const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 2500;
 const orca = orcaIn(20000);
 
-const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undefined, (a, r) => lot.remind(r, a)), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), packs = new Packs(path.join(ROOT, 'public', 'packs'), path.join(DATA, 'packs')), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
-let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0;
+const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undefined, (a, r) => lot.remind(r, a)), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), folders = new Projects(orcaIn(60000)), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), packs = new Packs(path.join(ROOT, 'public', 'packs'), path.join(DATA, 'packs')), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
+let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0, asks = 0;
 const clients = new Set();
 let lastSent = '';
 
@@ -54,7 +55,8 @@ function normalise(worktrees) {
   return agents;
 }
 // Where a new worker can go: every project Orca knows, with the workspaces it already has.
-async function list() { if (Date.now() - listedAt < 60000) return; listedAt = Date.now(); try { const [r, a] = await Promise.all([orca('repo', 'list'), orca('agent', 'installed')]); repos = r.repos; types = a.agents; } catch { listedAt = Date.now() - 50000; } }
+async function list() { if (Date.now() - listedAt < 60000) return; listedAt = Date.now(); const ask = ++asks; try { const [r, a] = await Promise.all([orca('repo', 'list'), orca('agent', 'installed')]); if (ask === asks) repos = r.repos; types = a.agents; } catch { listedAt = Date.now() - 50000; } } // an answer from before a project was added is out of date
+async function relist() { const ask = ++asks, [r, w] = await Promise.all([orca('repo', 'list'), orca('worktree', 'ps', '--limit', '500')]); if (ask === asks) { repos = r.repos; spaces = w.worktrees; } }
 const office = () => ({ projects: repos.map((r) => ({ id: r.id, repo: r.displayName, git: r.kind === 'git', spaces: spaces.filter((w) => w.repoId === r.id && !w.isArchived).map((w) => ({ id: w.worktreeId, name: w.displayName, main: !!w.isMainWorktree, agents: w.agents?.length ?? 0 })) })), types: types.map(({ id, name, default: d }) => ({ id, name, default: d })), ideas: { repo: ideas.name(repos, settings()), folder: ideas.folder(settings()) } });
 const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: nooks.merge({ rooms: {} }).rooms, packs: packs.list() }); // the settings, plus what was designed or changed in the page
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
@@ -96,9 +98,13 @@ const actions = {
   hire: (b) => hires.start(b, office(), orcaIn(180000), () => push()),
   // A thread with no project. All of them share one folder and its one workspace.
   async idea(b) {
-    await ideas.make(repos, settings()); if (!ideas.find(repos, settings())) { repos = (await orca('repo', 'list')).repos; spaces = (await orca('worktree', 'ps', '--limit', '500')).worktrees; }
+    await ideas.make(repos, settings()); if (!ideas.find(repos, settings())) await relist();
     const p = office().projects.find((x) => x.id === ideas.find(repos, settings())?.id); if (!p) throw new Error('Orca did not take the folder for ideas'); return hires.start({ ...b, project: p.id, space: p.spaces[0]?.id ?? null, name: 'Ideas' }, office(), orcaIn(180000), () => push());
   },
+  // A new project: look through your folders, see what one of them is, and give it to Orca. A new worker can start there at once.
+  folders: ({ at }) => folders.list(at, repos),
+  async folder({ at }) { const { known, ...a } = await folders.about(at, repos); return { ...a, known: !!known }; },
+  async project(b) { const r = await folders.add(b, () => repos, relist); rooms.meet(projects(), ideas.merge(repos, settings())); push(); return { project: office().projects.find((p) => p.id === r.id) }; },
   // An idea turned into real work: a new worker on a project's floor takes it over, and the idea leaves the kitchen.
   async move(b) {
     const a = known(b.terminal), n = threads.note(a), at = ideas.find(repos, settings()); if (!at || a.repo !== at.displayName) throw new Error('only an idea can move to a floor'); if (b.project === at.id) throw new Error('choose a project');
@@ -179,8 +185,8 @@ async function answer(req, res) {
     if (!same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
     try {
       const input = JSON.parse((await bytes(req, 1e5, 'Too large')).toString());
-      if (![actions.hire, actions.idea, actions.rehire, actions.room, actions.jot, actions.remind, actions.lot, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
-      const out = await act(input); if ([actions.mark, actions.room, actions.park, actions.jot, actions.remind, actions.lot].includes(act)) push(); else if (![actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
+      if (![actions.folders, actions.folder, actions.project, actions.hire, actions.idea, actions.rehire, actions.room, actions.jot, actions.remind, actions.lot, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
+      const out = await act(input); if ([actions.mark, actions.room, actions.park, actions.jot, actions.remind, actions.lot].includes(act)) push(); else if (![actions.folders, actions.folder, actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
       return reply(200, out);
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
   }

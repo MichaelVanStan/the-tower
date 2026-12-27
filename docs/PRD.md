@@ -148,6 +148,15 @@ The top floor is yours, because that is where things get decided. Agents who nee
 - **Someone cleared keeps their room** until you let them go. The room goes when nobody is left in it, and has the same look if it comes back.
 - **Either way at any time.** Show, in the side panel, puts one of several projects in the whole tower and says how many threads need you elsewhere. Ideas stay in the kitchen in every view.
 
+## Adding a project. **Built**
+
+You never need Orca to begin something new. Press Add project (A), or choose "Add a project…" in the card for a new worker or for an idea that moves.
+
+- **Choose a folder, or name a new one.** The list opens where most of your projects are. What you made today is on top and already chosen, and projects the tower has are marked.
+- **Straight to work.** The card for a new worker opens next, with the project filled in. What you had written in that card stays.
+- **Git, in plain words.** An empty folder can get Git, so each worker has a copy of their own. A folder with files is never changed: with Git it is used as it is, without Git its workers share it.
+- **Not too much.** Your home folder or a whole disk can't be a project, because agents could then change everything in it.
+
 ## The kitchen. **Built**
 
 The kitchen is for everyone without a project. Loose threads and ideas sit at its tables. Free agents stand by the counter, ready to be hired. It is the ground floor, with the street door, and never folds. When there are more threads than chairs, people sit closer together.

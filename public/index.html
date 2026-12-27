@@ -20,7 +20,7 @@
 </section></div>
 <dialog id="shot" aria-label="Picture"><img alt="The picture, large"><div class="foot"><a id="shottab" target="_blank">Open in a new tab</a><button type="button">Close (Esc)</button></div></dialog>
 <dialog id="keys" aria-labelledby="keysh"><h2 id="keysh">Keys</h2><div class="cols">
-  <section><h3>In the tower</h3><dl><dt>N</dt><dd>Open the next thread that needs you</dd><dt>O</dt><dd>Open the last thread again</dd><dt>W</dt><dd>New worker</dd><dt>M</dt><dd>Manage workers</dd><dt>`</dt><dd>Tell the tower what to do. Ctrl+` does that from anywhere</dd><dt>?</dt><dd>This list</dd></dl></section>
+  <section><h3>In the tower</h3><dl><dt>N</dt><dd>Open the next thread that needs you</dd><dt>O</dt><dd>Open the last thread again</dd><dt>W</dt><dd>New worker</dd><dt>A</dt><dd>Add a project</dd><dt>M</dt><dd>Manage workers</dd><dt>`</dt><dd>Tell the tower what to do. Ctrl+` does that from anywhere</dd><dt>?</dt><dd>This list</dd></dl></section>
   <section><h3>In a thread</h3><dl><dt>R</dt><dd>Reply</dd><dt>D</dt><dd>Done</dd><dt>L</dt><dd>Later, at a time you choose</dd><dt>P</dt><dd>Park, with no set time</dd><dt>Q</dt><dd>Your last message, in full</dd><dt>T</dt><dd>Conversation or terminal</dd><dt>B</dt><dd>Both</dd><dt>F</dt><dd>Full screen</dd><dt>Esc</dt><dd>Back to the tower</dd></dl></section>
   <section><h3>While you write</h3><dl><dt>Enter</dt><dd>Send</dd><dt>Shift+Enter</dt><dd>New line</dd><dt>`</dt><dd>Start or stop talking, in an empty box</dd><dt><span data-alt>Alt</span>+V</dt><dd>Paste a picture</dd></dl></section>
   <section><h3>With the mouse</h3><dl><dt>Click</dt><dd>Someone to open their thread, a folded floor to open it, a free agent to start an idea</dd><dt>Drag</dt><dd>A free agent to a floor to hire them, or someone to the street door to let them go</dd></dl></section>
@@ -30,6 +30,12 @@
   <fieldset id="alertlevels"><legend>Tell me</legend></fieldset>
   <label class="tick"><input type="checkbox" id="alertsound">With a sound</label><p id="alertserr" role="alert" hidden></p>
   <div class="foot"><button class="go">Close</button><button type="button" id="alerttry">Show me one</button></div></form></dialog>
+<dialog id="add" aria-labelledby="addh"><form method="dialog"><h1 id="addh">Add a project</h1>
+  <label for="addat">Choose its folder, or make a new one</label><div class="compose"><button type="button" id="addup" title="The folder above this one">Up</button><input id="addat" autocomplete="off" spellcheck="false" aria-label="Where to look. Type or paste a place, then press Enter"></div>
+  <div id="addlist" role="radiogroup" aria-label="Folders"></div>
+  <label class="tick" id="addgitrow" hidden><input type="checkbox" id="addgit" checked>Give each worker a copy of their own, with Git</label><p class="m" id="addnote"></p>
+  <p id="adderr" role="alert" hidden></p>
+  <div class="foot"><button class="go" type="submit">Add project</button><button type="button" id="addcancel">Cancel (Esc)</button></div></form></dialog>
 <form id="hire" hidden aria-labelledby="hireh"><h1 id="hireh"></h1>
   <label for="task" id="taskq">What should they work on?</label><textarea id="task" placeholder="Leave this empty to sit them down first and tell them later"></textarea><div class="pics" id="taskpics" hidden></div><div class="remind" id="taskremind" hidden></div>
   <div class="pair"><div><label for="project">Project</label><select id="project"></select></div><div><label for="kind">Agent</label><select id="kind"></select></div></div>

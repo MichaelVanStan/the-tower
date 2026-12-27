@@ -12,7 +12,7 @@ This folder is for quick ideas that belong to no project. Several threads share 
 - If an idea needs files, put them in a new folder here, named after the idea.
 - Leave the other folders alone. They belong to other ideas.
 `;
-const same = (a, b) => { const n = (p) => { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; }; return n(a) === n(b); };
+export const same = (a, b) => { const n = (p) => { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; }; return n(a) === n(b); };
 export class Ideas {
   constructor(orca, home = os.homedir()) { Object.assign(this, { orca, home }); }
   folder(set) { const f = String(set.kitchen?.ideas || '~/kitchen-ideas'); return path.resolve(this.home, f.replace(/^~(?=$|[\\/])[\\/]?/, '')); }

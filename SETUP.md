@@ -133,7 +133,7 @@ Ask what they see. It should be the tower, with a floor for each project where a
 
 Then tell them, in your own words and no longer than this:
 
-- Press W to start a worker on a project, and N to open the next one who needs you. Press ? for every key.
+- Press A to add another project, W to start a worker on one, and N to open the next one who needs you. Press ? for every key.
 - People who need you wait in the penthouse, at the top.
 - The three dots on a sign change its name, color, furniture and logo.
 - How to open it again: by itself at sign-in, or by asking you, or with `node launch.mjs` in its folder. Say where that folder is.
