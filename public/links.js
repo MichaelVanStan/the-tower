@@ -15,7 +15,8 @@ const over = (text, rest, one) => { let out = '', at = 0; for (const a of addres
 export const linked = (text) => over(String(text ?? ''), esc, (h) => h);
 // One line of an answer, with its bold, code and links. Finished pieces wait outside the text (as \uE000number\uE001), so that nothing
 // inside an address is read as bold.
-const style = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+const LEAN = /(?<=^|[\s(—>]|&quot;)\*(?=[^\s*./])([^*]*[^\s*])\*(?=$|[\s.,;:!?)—<]|&quot;)/g; // *like this*, but not 2 * 3 or *.js
+const style = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*((?:[^*]|\*(?!\*))+)\*\*/g, '<b>$1</b>').replace(LEAN, '<i>$1</i>');
 const PIECE = /`([^`]+)`|\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|<(https?:\/\/[^\s<>]+)>/gi;
 export function inline(s) {
   const done = [], keep = (h) => `\uE000${done.push(h) - 1}\uE001`;

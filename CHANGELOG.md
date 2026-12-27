@@ -17,6 +17,8 @@
 - "In short" is now at the end of an answer, right above what you can answer, and a thread opens there. Scroll up for the full message.
 - The sign over someone with something for you to read now says "Unread" instead of "Read".
 - Press a suggested reply, such as "yes, do it", and it is sent. If you have written something, it is added to that instead, and you send it.
+- Answers in the conversation look the way the agent meant them: tables also right below a line of text, lists inside lists, code inside a list, *leaning* words, and tables drawn with characters.
+- A cleared worker no longer shows "Your last message" from the thread you had open before.
 
 ## 1.0.0
 

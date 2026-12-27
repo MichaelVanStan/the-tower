@@ -9,7 +9,8 @@ import { locate, pick, picked } from './pick.js';
 import { split as withPics, sources, words } from './pictures.js';
 import { mode, split, isRoom } from './one.js';
 import { opens, stacked, usual, keep, drag } from './split.js';
-import { items, ownLines, listed } from './items.js';
+import { ownLines, listed } from './items.js';
+import { md } from './md.js';
 import { esc, inline, linked, link, addresses } from './links.js';
 import { belongs } from './lot.js';
 import { whenIn, reminder, say } from './when.js';
@@ -161,20 +162,13 @@ function home() {
 }
 
 // ---- one thread: a large window over the tower that snaps back into the agent when you are done ----
-function table(L) { const cells = (l) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => inline(c.trim())), [h, , ...b] = L; return `<div class="wide"><table><tr>${cells(h).map((c) => `<th>${c}</th>`).join('')}</tr>${b.map((l) => `<tr>${cells(l).map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`; }
-const lined = (s) => items(s).filter(Boolean).map(inline).join('<br>');
-function md(src) {
-  return src.split(/(```[\s\S]*?```|(?:^>.*(?:\n|$))+)/m).map((part) => { if (/^>/.test(part)) return `<blockquote>${md(part.replace(/^> ?/gm, ''))}</blockquote>`; if (part.startsWith('```')) return `<pre>${linked(part.replace(/^```\w*\n?|```$/g, ''))}</pre>`;
-    return part.split(/\n{2,}/).filter((b) => b.trim()).map((b) => { const L = b.trim().split('\n'); if (/^\|/.test(L[0])) return /^\|?[\s:|-]+$/.test(L[1] ?? '') ? table(L) : `<pre>${linked(b)}</pre>`; let out = '', tag = null; const close = () => { if (tag) out += `</${tag}>`; tag = null; };
-      for (const l of L.flatMap((l) => /^\s*1\.\s/.test(l) && !items(l)[0] ? items(l).slice(1) : [l])) { const li = l.match(/^\s*(?:([-*])|(\d+)\.)\s+(.*)/), h = l.match(/^#+\s+(.*)/); if (li) { const t = li[1] ? 'ul' : 'ol'; if (tag !== t) { close(); out += t === 'ol' ? `<ol start="${li[2]}">` : '<ul>'; tag = t; } out += `<li>${lined(li[3])}</li>`; } else { close(); out += h ? `<h3>${inline(h[1])}</h3>` : `<p>${lined(l)}</p>`; } } close(); return out; }).join(''); }).join('');
-}
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`tower.${k}`); localStorage.setItem(`tower.${k}`, v); } catch { return null; } };
 const desk = $('#desk'), divider = $('#divider'), scrim = $('#scrim'), pane = { talk: $('#talk'), term: $('#term') }, afterMode = () => pref('after') ?? config.afterReply ?? 'close';
 let last = null, full = pref('full') === '1', alone = 'talk', convo = null, convoKey = '', scrolled = false, termTimer = null, typeOn = false, keys = [], keysBusy = false, needSig = '', chipSig = '';
 const shows = (p) => tab === 'both' || tab === p, tabKey = () => full ? 'tabfull' : 'tab', opening = (v) => opens({ full, saved: pref(tabKey()), blocked: v?.kind === 'blocked' });
 
 function select(id) {
-  const was = sel, v = find(id); if (v?.kind === 'starting') return toast(`${v.workspace} is still being set up`); if (holding && id !== was) talk(false); if (was) drafts.set(was, $('#msg').value); clearTimeout(seenTimer); typeInto(false); if (id !== was) { shown = want = null; moved = lost = false; asks = []; askKey = askSig = ''; askOf = null; listShut = false; } $('#laters').hidden = true;
+  const was = sel, v = find(id); if (v?.kind === 'starting') return toast(`${v.workspace} is still being set up`); if (holding && id !== was) talk(false); if (was) drafts.set(was, $('#msg').value); clearTimeout(seenTimer); typeInto(false); if (id !== was) { shown = want = null; moved = lost = false; asks = []; askKey = ''; askSig = askOf = null; listShut = false; } $('#laters').hidden = true;
   if (!v) { sel = tower.sel = null; document.body.classList.remove('deskfull'); if (was) { last = was; shrink(was); } return home(); }
   sel = tower.sel = id; if (id === was) return desk.focus({ preventScroll: true });
   tab = opening(v); convo = null; convoKey = ''; needSig = chipSig = null; scrolled = false; pinned = true; pane.term.textContent = 'Reading the terminal…'; delete pane.term.dataset.on; pane.talk.innerHTML = '';
@@ -238,7 +232,7 @@ let listShut = false; const some = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}
 const many = (W) => W.filter((w) => w.options.length).length > 1, pressed = () => { const W = wantsOf(find(sel)); $('#need').querySelectorAll('[data-opt]').forEach((b) => { const w = W[b.dataset.of]; if (w) b.setAttribute('aria-pressed', picked($('#msg').value, w, w.options[b.dataset.opt], many(W))); }); $('#need').querySelectorAll('[data-from]').forEach((b) => { const i = lot.find((x) => x.id === b.dataset.from); if (i) b.setAttribute('aria-pressed', picked($('#msg').value, i, i.options[b.dataset.pick], true)); }); };
 function showWant(k) { if (!shows('talk')) setTab('talk'); scrolled = true; const m = pane.talk.querySelector(`mark[data-want="${k}"]`); if (!m) return toast('It is spread over the message, so there is no one place to show'); const r = m.getBoundingClientRect(), t = pane.talk.getBoundingClientRect(); pane.talk.scrollTo({ top: pane.talk.scrollTop + r.top - t.top - t.height / 3, behavior: still.matches ? 'auto' : 'smooth' }); pane.talk.querySelectorAll('mark.at').forEach((x) => x.classList.remove('at')); pane.talk.querySelectorAll(`mark[data-want="${k}"]`).forEach((x) => x.classList.add('at')); }
 // Each numbered place starts a line of its own, so 1, 2 and 3 stand below each other. The break goes in front of any bold or code around it.
-function ownLine(m) { for (let n = m; ; n = n.parentElement) { for (let p = n.previousSibling; p; p = p.previousSibling) { if (p.nodeName === 'BR') return; if (p.textContent.trim()) return n.before(document.createElement('br')); } if (n.parentElement.matches('p,li,h3,th,td,div')) return; } }
+function ownLine(m) { for (let n = m; ; n = n.parentElement) { for (let p = n.previousSibling; p; p = p.previousSibling) { if (p.nodeName === 'BR') return; if (p.textContent.trim()) return n.before(document.createElement('br')); } if (n.parentElement.matches('p,li,h3,h4,th,td,div')) return; } }
 // Marks each question in the message itself, with the same number as in the list.
 function markWants(el, W) {
   W.forEach((w, k) => { if (!w.quote) return; const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement.closest('mark,pre') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }), T = []; while (walk.nextNode()) T.push(walk.currentNode);
@@ -252,7 +246,7 @@ function suggested(t) { if ($('#send').disabled) return; const mine = hiring || 
 
 // Your last message, always in view above the conversation and the terminal, so you know what the answer is about. A short one
 // ("yes") also shows what it was an answer to. Opened up, it shows the whole message and what you said before it.
-let asks = [], askOf = null, askKey = '', askSig = '', askOpen = pref('asked') === '1';
+let asks = [], askOf = null, askKey = '', askSig = null, askOpen = pref('asked') === '1';
 async function loadAsked() { const id = sel, v = find(id), key = askKey; if (!v?.terminal) return; if (v.kind === 'free') { asks = []; return renderAsked(); } try { const r = await call('asked', { terminal: v.terminal }); if (id === sel && key === askKey && r.asks?.length) { asks = r.asks; renderAsked(); } } catch { /* what Orca knows is already there */ } }
 function renderAsked() {
   const v = find(sel), el = $('#asked'), a = asks.at(-1), text = a ? ownLines(words(a.text, a.pics)) : '', list = listed(text), html = !a || !v || v.kind === 'free' ? '' : `<div class="bar"><b>Your last message</b><span class="m">${a.at ? `${span(Date.now() - a.at)} ago` : ''}</span><button class="link" id="askmore" aria-expanded="${askOpen}">${askOpen ? 'Show less (Q)' : 'Show all (Q)'}</button></div><div class="q ${list ? 'items' : ''}">${linked(list && !askOpen ? text.replace(/\n\s*\n/g, '\n') : text)}</div>${thumbs(a.pics)}${a.to && (askOpen || a.text.length <= 60) ? `<p class="re">In reply to: ${linked(ownLines(a.to))}</p>` : ''}${asks.length > 1 ? `<div class="old"><b class="m">Before that</b>${asks.slice(0, -1).reverse().map((o) => `<div class="q">${linked(o.text.length > 500 ? `${o.text.slice(0, 500)}…` : ownLines(words(o.text, o.pics)))} <span class="m">${o.at ? `${span(Date.now() - o.at)} ago` : ''}</span></div>${thumbs(o.pics)}`).join('')}</div>` : ''}`;
