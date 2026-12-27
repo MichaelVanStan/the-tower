@@ -1,16 +1,24 @@
-// What the pointer says about someone: the step they are on, in plain words, and the question on their screen when they have
+// What the pointer says about someone: what they are busy with, in a word or two, and the question on their screen when they have
 // stopped for one. Kept apart from the page so it can be tested.
 export const clip = (text, n) => { const t = String(text ?? '').replace(/\s+/g, ' ').trim(); if (t.length <= n) return t; const at = t.lastIndexOf(' ', n); return `${t.slice(0, at > n * .6 ? at : n).replace(/[\s,.;:]+$/, '')}…`; };
-const CUT = 155; // Orca cuts what a tool was given at about 160 letters, so the end of a longer path is not the name of the file
-const file = (p) => p.length < CUT && !/["\n<>|*?]/.test(p) && /[^\\/]+\.\w+$/.exec(p)?.[0];
-// A command without the folder it goes to and the settings in front of it: `cd /work && CI=1 npm test` is npm test.
-const command = (c) => c.replace(/^(?:\s*(?:cd\s+(?:"[^"]*"|\S+?)\s*(?:&&|;)|\w+=(?:"[^"]*"|'[^']*'|[^\s;]*)(?:\s*(?:&&|;)|\s))\s*)+(?=\S)/, '').replace(/(?<![\w:/])(?:[A-Za-z]:)?[\\/](?:[^\s"'\\/]+[\\/]){2,}(?=[^\s"'\\/])/g, ''); // and a file by its name, without the folders it is in
+// What a command is for. It is never shown itself: it says little to most people. A longer one counts for the most telling
+// thing in it, but it only counts as reading or searching if it starts with that: `node make.js | tail` is not reading.
+const RUN = '(?:npm|pnpm|yarn|bun|deno|node|tsx|python3?|py|php|ruby|bash|sh|make|go|cargo|dotnet|mvn|gradle|swift)', PACK = '(?:npm|pnpm|yarn|bun|pip3?|uv|brew|apt|apt-get|winget|composer|cargo|gem|poetry)', at = (s) => new RegExp(`^(?:${s})(?![\\w-])`, 'i');
+const JOBS = [['Testing', at(`${RUN}\\s(?!(?:i|ci|install|add)\\s)(?:.*[^a-z])?(?:tests?|specs?|pytest|unittest)(?![a-z]).*|pytest|vitest|jest|mocha|playwright|cypress|phpunit|rspec`)], ['Installing', at(`${PACK}\\s+(?:i|ci|install|add|sync)`)], ['Building', at(`${RUN}\\s+(?:run\\s+)?build|(?:docker|vite|next)\\s+build|tsc|make`)],
+  ['Coding', /^(?:(?:sed|perl)\s+(?:-\w+\s+)*-\w*i|(?:cat|echo|printf|tee)\b.*(?<![\d&])>>?\s*(?!&|\/dev\/|\$null)\S|(?:node|python3?|py|php|ruby)\s+(?:-\s|-$|-[a-z]*[ce]\s|<<|--input-type))/i], ['Using Git', at('git|gh')]], // a script written on the spot is code too
+  LOOKS = [['Searching', at('grep|rg|find|fd|ag|select-string|findstr')], ['Reading', at('cat|head|tail|less|more|sed|awk|ls|dir|tree|wc|jq|type|diff|stat|get-content|get-childitem|gc|gci')], ['Running a script', at(RUN)]];
+const SETUP = /^(?:[\s({!]|(?:cd|set-location|mkdir(?:\s+-p)?|sleep|timeout(?:\s+-\S+)*)\s+\S+(?=\s|$)|\$?\w+=\S*(?=\s|$)|\$[\w:]+\s+=\s+q(?=\s|$)|(?:time|npx|sudo|env|export)(?=\s|$)|echo\s+q$)+/i; // Orca puts a command of several lines on one line
+function job(c) {
+  const parts = c.replace(/<<-?\s*(['"]?)\w+\1(\s*>>?\s*\S+)?[\s\S]*/, '$2').replace(/"(?:[^"\\]|\\.)*(?:"|$)|'[^']*(?:'|$)/g, 'q').split(/&&|\|\||[;|\n]/) // what stands between quotes, or is written to a file, is not a command
+    .map((p) => p.replace(SETUP, '').replace(/^(?:\S*[\\/])?(\w+)(?:\.exe)?(?=\s|$)/i, '$1').trim()).filter(Boolean);
+  return (JOBS.find(([, is]) => parts.some((p) => is.test(p))) ?? LOOKS.find(([, is]) => is.test(parts[0] ?? '')))?.[0] ?? 'Running a command';
+}
 export function step(tool, input) {
-  const t = String(tool ?? ''), on = String(input ?? '').trim(), with_ = (words, more) => more ? `${words}: ${clip(more, 80)}` : words, one = (verb) => `${verb} ${file(on) || 'a file'}`; if (!t) return 'Thinking';
+  const t = String(tool ?? ''), on = String(input ?? '').trim(); if (!t) return 'Thinking';
   if (/chrome|browser|playwright/i.test(t)) return 'Using the browser';
   if (/^mcp__/.test(t)) return `Using ${t.slice(5).split('__').map((x) => x.replaceAll('_', ' ')).join(': ')}`;
-  if (/bash|shell|terminal|exec/i.test(t)) return with_('Running a command', command(on)); if (/edit|write|patch/i.test(t)) return one('Changing'); if (/^read/i.test(t)) return one('Reading');
-  if (/^(grep|glob)/i.test(t)) return 'Searching the files'; if (/web_?search/i.test(t)) return with_('Searching the web', on); if (/web_?fetch/i.test(t)) return with_('Reading a web page', on); if (/^(agent|task|workflow)$/i.test(t)) return 'Working with helpers';
+  if (/bash|shell|terminal|exec/i.test(t)) return job(on); if (/todo/i.test(t)) return 'Planning'; if (/edit|write|patch/i.test(t)) return /\.(?:mdx?|txt|rst|docx?)$/i.test(on) ? 'Writing' : 'Coding'; if (/^read/i.test(t)) return 'Reading';
+  if (/^(grep|glob)/i.test(t)) return 'Searching'; if (/web_?search/i.test(t)) return 'Searching the web'; if (/web_?fetch/i.test(t)) return 'Reading a web page'; if (/^(agent|task|workflow)$/i.test(t)) return 'Working with helpers';
   return `Using ${t}`;
 }
 // The menu an agent shows when it has stopped: { about, ask, options }, or null when there is none on the screen. A menu has a
