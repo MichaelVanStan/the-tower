@@ -18,7 +18,7 @@ export function step(tool, input) {
   if (/chrome|browser|playwright/i.test(t)) return 'Using the browser';
   if (/^mcp__/.test(t)) return `Using ${t.slice(5).split('__').map((x) => x.replaceAll('_', ' ')).join(': ')}`;
   if (/bash|shell|terminal|exec/i.test(t)) return job(on); if (/todo/i.test(t)) return 'Planning'; if (/edit|write|patch/i.test(t)) return /\.(?:mdx?|txt|rst|docx?)$/i.test(on) ? 'Writing' : 'Coding'; if (/^read/i.test(t)) return 'Reading';
-  if (/^(grep|glob)/i.test(t)) return 'Searching'; if (/web_?search/i.test(t)) return 'Searching the web'; if (/web_?fetch/i.test(t)) return 'Reading a web page'; if (/^(agent|task|workflow)$/i.test(t)) return 'Working with helpers';
+  if (/^(grep|glob)/i.test(t)) return 'Searching'; if (/web_?search/i.test(t)) return 'Searching the web'; if (/web_?fetch/i.test(t)) return 'Reading a web page'; if (/^(agent|task|workflow)$|^collaboration|spawn_agent/i.test(t)) return 'Working with helpers';
   return `Using ${t}`;
 }
 // The menu an agent shows when it has stopped: { about, ask, options }, or null when there is none on the screen. A menu has a
