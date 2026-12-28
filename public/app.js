@@ -310,7 +310,7 @@ async function screen() {
   while (L.length && !L.at(-1)) L.pop(); const pic = (l) => l?.includes('\u{10EEEE}'); L = L.flatMap((l, i) => pic(l) ? pic(L[i - 1]) ? [] : ['  (picture, visible in Orca)'] : [l]); // inline images arrive as placeholder characters
   if (id !== sel) return; shown = { L, draft, claude: v.type === 'claude' }; if (!keys.length && !keysBusy && t0 > typedAt) { want = null; lost = false; if (!draft) moved = false; } drawTerm();
 }
-// What you type takes about a second to come back from the terminal, so it is shown at once (`want`) until a later read confirms it.
+// What you type takes a moment to come back from the terminal, so it is shown at once (`want`) until a later read confirms it.
 let shown = null, want = null, typedAt = 0, moved = false, lost = false; // moved: the cursor is not at the end; lost: a key like Tab or Up changed the text
 function drawTerm() {
   const el = pane.term; if (!shown || (getSelection().toString() && el.contains(getSelection().anchorNode))) return; // leave it still while you copy
@@ -319,7 +319,7 @@ function drawTerm() {
   if (draft && at < 0) out.push(unsent(''));
   const html = out.join('\n') || 'The terminal is empty.'; if (el._html === html && el.dataset.on) return; el._html = html; el.innerHTML = html; el.dataset.on = 1; cols = Math.max(80, ...L.map((l) => l.length)); rows = Math.max(20, L.length); fit();
 }
-function watchTerm() { clearTimeout(termTimer); const go = async () => { if (!sel || !shows('term')) return; if (!document.hidden) await screen(); clearTimeout(termTimer); termTimer = setTimeout(go, typeOn ? 150 : 600); }; if (sel && shows('term')) go(); }
+function watchTerm() { clearTimeout(termTimer); const go = async () => { if (!sel || !shows('term')) return; if (!document.hidden) await screen(); clearTimeout(termTimer); termTimer = setTimeout(go, typeOn ? 100 : 400); }; if (sel && shows('term')) go(); }
 new ResizeObserver(fit).observe($('#termbox'));
 // Typing straight into the terminal. Keys are sent in order; letters typed together travel together.
 const KEYS = { Enter: '\r', Escape: '\x1b', Backspace: '\x7f', Tab: '\t', ArrowUp: '\x1b[A', ArrowDown: '\x1b[B', ArrowRight: '\x1b[C', ArrowLeft: '\x1b[D', Home: '\x1b[H', End: '\x1b[F', Delete: '\x1b[3~', PageUp: '\x1b[5~', PageDown: '\x1b[6~' };

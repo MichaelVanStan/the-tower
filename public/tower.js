@@ -226,6 +226,12 @@ export class Tower extends Office {
     const c = o.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(this.c, Math.round(x * s * dpr), Math.round(y * s * dpr), pw, ph, 0, 0, pw, ph);
   }
   icon(rows, x, y, bg, ink) { this.bubble('think', x, y, bg, bg); this.g.fillStyle = ink; rows.forEach((r, j) => [...r].forEach((c, i) => c === '#' && this.g.fillRect(Math.round(x) + 4 + i, Math.round(y) + 3 + j, 1, 1))); }
+  // Is anything on its way somewhere: people, the elevator, desks that make room, a van, or an old view that fades out?
+  lively() {
+    if (this.ghost || this.nudge || this.dragging() || this.carY !== this.carAt) { this.carAt = this.carY; return true; }
+    for (const a of this.actors.values()) if (!a.rest || a.carried || a.air || a.falls) return true; for (const p of this.spots?.values() ?? []) if (p.x !== p.sx) return true;
+    return this.bays().some(({ i, x }) => this.vans.get(i.id) !== x);
+  }
   draw(t) {
     const { g, W, H } = this; if (!W || !this.map || !this.bases) return; if (!this.bg) this.static(); g.imageSmoothingEnabled = false; g.drawImage(this.bg, 0, 0);
     const views = new Map(this.views.map((v) => [v.id, v])), walkers = [], over = [], signs = [], busy = new Set(); if (this.nudge) this.c.parentElement.scrollTop += this.nudge; for (const v of [...this.bench, ...this.leavers.values()]) views.set(v.id, v);

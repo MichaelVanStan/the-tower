@@ -15,6 +15,8 @@ const ICON = {
 };
 export const toolIcon = (t) => !t ? 'think' : /bash|shell|terminal/i.test(t) ? 'term' : /edit|write/i.test(t) ? 'edit' : /read|grep|glob/i.test(t) ? 'look' : /web|chrome|fetch|browser/i.test(t) ? 'web' : /agent|task|workflow/i.test(t) ? 'team' : 'think';
 
+const REST = 78; // ms between pictures while everyone sits still: typing and snoring change a few times a second. Drawing all of it each time is work for the computer, and for a remote desktop
+
 export class Office {
   constructor(canvas, { onPick, onHover, onDrop, pinned }) {
     this.c = canvas; this.ctx = canvas.getContext('2d'); this.w = document.createElement('canvas'); this.g = this.w.getContext('2d');
@@ -26,12 +28,12 @@ export class Office {
     o.onpointerup = (e) => { const p = press; press = null; if (!p) return; if (!p.on) return onPick(this.hit(...xy(e))); const spot = this.drop(p.id); cursor(''); if (spot) onDrop(p.id, spot); };
     o.onpointercancel = () => this.cancelDrag(); o.onpointerleave = () => { if (press?.on) return; press = null; this.hover = null; onHover(null); }; }
     this.cancelDrag = () => { if (!press?.on) return false; this.drop(press.id, true); press = null; cursor(''); return true; };
-    new ResizeObserver(() => this.layout()).observe(canvas.parentElement);
+    new ResizeObserver(() => this.layout()).observe(canvas.parentElement); canvas.parentElement.addEventListener('scroll', () => { this.due = true; }, { passive: true }); // what stays in view is part of the drawing
   }
   async load() {
     await this.wear(null); await document.fonts.load('16px VT323');
-    let last = performance.now();
-    const tick = (now) => { requestAnimationFrame(tick); if (now - last < 30 && !this.due) return; this.due = false; const dt = Math.min(.1, (now - last) / 1000); last = now; this.move(dt); if (!this.covered()) this.draw(now / 1000); };
+    let last = performance.now(), drawn = 0, at = '';
+    const tick = (now) => { requestAnimationFrame(tick); if (now - last < 30 && !this.due) return; const dt = Math.min(.1, (now - last) / 1000), on = `${this.hover}|${this.sel}`; last = now; this.move(dt); if (this.covered() || !(this.due || on !== at || now - drawn >= REST || this.lively())) return; this.due = false; drawn = now; at = on; this.draw(now / 1000); };
     requestAnimationFrame(tick);
   }
   // Puts on another look, or with null the one it comes with. Says false if another was chosen meanwhile.
@@ -49,12 +51,13 @@ export class Office {
     for (let i = 0; i < p.length; i += 4) if (p[i] > 60 && p[i + 2] > 45 && p[i + 1] < Math.min(p[i], p[i + 2]) * .3 && p[i] > p[i + 2] * .84) { const k = Math.max(p[i], p[i + 2]) / 235; for (let j = 0; j < 3; j++) p[i + j] = Math.min(255, rgb[j] * k); }
     g.putImageData(d, 0, 0); this.tints.set(hex, c); return c;
   }
+  lively() { return true; } // is anyone on the move? If not, a few pictures a second are enough
   looks = new Map(); covered = () => false; // is something over the whole picture? Then people still walk, but nothing is drawn
   roomOf(repo) { if (this.roomCache.has(repo)) return this.roomCache.get(repo); const set = Object.hasOwn(this.config.rooms, repo) ? this.config.rooms[repo] : {}; if (!this.looks.has(repo)) this.looks.set(repo, design(repo ?? '')); const r = { ...this.looks.get(repo), ...(set.floor ? { theme: null } : {}), ...set }, t = THEMES[r.theme], room = t ? { ...r, floor: t.floor, wall: t.wall } : r; this.roomCache.set(repo, room); return room; }
   logo(repo) { const r = this.roomOf(repo), k = `${r.color}|${r.logo ?? r.label}`; this.logos ??= new Map(); if (!this.logos.has(k)) this.logos.set(k, emblem(r, this.shade(r.color, .42), this.config?.logos)); return this.logos.get(k); }
   // The same emblem as a picture for the side panel, on the project's colour.
   logoURL(repo) { const r = this.roomOf(repo), k = `url|${r.color}|${r.logo ?? r.label}`; this.logos ??= new Map(); if (!this.logos.has(k)) { const c = document.createElement('canvas'); c.width = c.height = 11; const g = c.getContext('2d'); g.fillStyle = r.color; g.fillRect(0, 0, 11, 11); g.drawImage(this.logo(repo), 0, 0); this.logos.set(k, c.toDataURL()); } return this.logos.get(k); }
-  update(views, config) { this.views = views; this.config = config; this.roomCache.clear(); still.mode = config.animations ?? 'system'; this.layout(); }
+  update(views, config) { this.views = views; this.config = config; this.roomCache.clear(); still.mode = config.animations ?? 'system'; this.due = true; this.layout(); }
 
   spr(name, x, y, { img = this.img, flip } = {}) { // x centre, y bottom
     const [sx, sy, w, h] = this.map[name], g = this.g, X = Math.round(x - w / 2), Y = Math.round(y - h);

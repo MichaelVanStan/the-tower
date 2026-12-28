@@ -7,7 +7,7 @@ import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { ROOT, PRIVATE as DATA, settings, defaults, problem, port } from './private.mjs';
 import { setAside } from './saved.mjs';
-import { orcaIn } from './orca.mjs';
+import { line, orcaIn } from './line.mjs';
 import { Lock } from './lock.mjs';
 import { ThreadStore } from './threads.mjs';
 import { Hires } from './hires.mjs';
@@ -28,7 +28,7 @@ import { EXPECT } from './public/spoken.js';
 
 const PORT = port();
 const TOKEN = randomBytes(24).toString('hex');
-const POLL_MS = 2500;
+const POLL_MS = 1000, SLOW_MS = 2500; // how often to ask Orca what changed: slower while each question starts its command anew
 const orca = orcaIn(20000);
 
 const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undefined, (a, r) => lot.remind(r, a)), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), folders = new Projects(orcaIn(60000)), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), packs = new Packs(path.join(ROOT, 'public', 'packs'), path.join(DATA, 'packs')), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
@@ -75,14 +75,14 @@ function push(force) {
   lastSent = body;
   for (const c of clients) c.write(`data: ${body}\n\n`);
 }
-let polling = false;
+let polling = false, polledAt = 0;
 async function poll() {
-  if (polling) return; polling = true;
+  if (polling) return; polling = true; polledAt = Date.now();
   try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; for (const terminal of pendingClear) { const a = known(terminal); if (!a || (a.state === 'done' && !a.message && !a.title)) pendingClear.delete(terminal); } hires.sync(state.agents); threads.sync(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); models.look(state.agents).catch((e) => console.error('Could not see which models are in use:', e.message)); }
   catch (e) { state.error = String(e.message).slice(0, 300); }
   polling = false; try { rooms.meet(projects(), ideas.merge(repos, settings())); nooks.meet(state.agents.filter((a) => (!a.main || a.title) && a.repo !== ideas.name(repos, settings())).map((a) => ({ key: roomKey(a), name: a.main ? a.title : a.workspace, of: a.repo }))); push(); } catch (e) { console.error('config error:', e.message); }
 }
-setInterval(() => clients.size && poll(), POLL_MS);
+setInterval(() => clients.size && (line.quick || Date.now() - polledAt >= SLOW_MS) && poll(), POLL_MS);
 
 const known = (terminal) => state.agents.find((a) => a.terminal && a.terminal === terminal);
 const look = async () => normalise((await orca('worktree', 'ps', '--limit', '500')).worktrees); // who is there now, not at the last poll

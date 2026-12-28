@@ -170,7 +170,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 
 ## Files
 
-- `server.mjs`: the bridge between Orca and the page. `orca.mjs` finds Orca's command, `private.mjs` reads your settings, `saved.mjs` keeps the other files in your private area.
+- `server.mjs`: the bridge between Orca and the page. `orca.mjs` finds Orca's command, `line.mjs` and `line-end.mjs` keep it loaded, so that an answer takes milliseconds and not a second or more, `private.mjs` reads your settings, `saved.mjs` keeps the other files in your private area.
 - `launch.mjs`: starts, stops and opens the tower, and starts it when you sign in. `lock.mjs`: the key.
 - `threads.mjs`, `triage.mjs`: what each thread needs, its questions and key points, and what you did about it.
 - `lot.mjs`, `public/lot.js`: the parking lot and reminders, on disk and what goes in and out of them.
