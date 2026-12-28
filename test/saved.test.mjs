@@ -6,7 +6,7 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { load, save, setAside } from '../saved.mjs';
 
-const folder = (name) => fs.mkdtempSync(path.join(os.tmpdir(), name)), KEPT = ['threads.json', 'hires.json', 'left.json', 'rooms.json', 'spaces.json', 'parked.json'];
+const folder = (name) => fs.mkdtempSync(path.join(os.tmpdir(), name)), KEPT = ['threads.json', 'hires.json', 'left.json', 'rooms.json', 'spaces.json', 'floors.json', 'parked.json'];
 test('a file comes back as it was saved, and a missing one starts empty', () => {
   const dir = folder('tower saved '), f = path.join(dir, 'new', 'a.json'); try {
     assert.deepEqual(load(f, {}), {}); save(f, { a: 'é😀' }); assert.deepEqual(load(f, {}), { a: 'é😀' }); assert.deepEqual(fs.readdirSync(path.dirname(f)), ['a.json']); assert.equal(setAside(), null);

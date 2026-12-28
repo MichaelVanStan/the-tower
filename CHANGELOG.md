@@ -2,6 +2,7 @@
 
 ## Next
 
+- Drag a floor up or down to put it where you want it, by its sign or its wall. It stays there, whatever its size, and Undo puts it back. New projects come in below.
 - Much quicker: opening a conversation, reading and typing in the terminal, sending a reply and seeing what changed no longer wait for Orca's command to start each time. The tower keeps it loaded, and starts it anew only if that does not work. It also draws less while everyone sits still.
 - **Update**: when a newer model is out, workers who are still on an older one can move to it with one press, all together or one by one. They keep their desk, their face and their conversation, so you no longer have to let them go and start again. A thread also says which model it is on.
 - **Add project** (A): choose a folder in the tower, or make a new one, and go straight on to its first worker. You no longer need Orca for that. An empty folder can get Git, so each worker has a copy of their own. It is also at the end of the project list for a new worker, and for an idea that moves to a floor.

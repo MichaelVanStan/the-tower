@@ -13,7 +13,7 @@ import { ThreadStore } from './threads.mjs';
 import { Hires } from './hires.mjs';
 import { Leaving } from './leaving.mjs';
 import { Models } from './models.mjs';
-import { Rooms } from './rooms.mjs';
+import { Rooms, Order } from './rooms.mjs';
 import { SavedLot } from './lot.mjs';
 import { roomKey } from './public/one.js';
 import { Ideas } from './ideas.mjs';
@@ -31,7 +31,7 @@ const TOKEN = randomBytes(24).toString('hex');
 const POLL_MS = 1000, SLOW_MS = 2500; // how often to ask Orca what changed: slower while each question starts its command anew
 const orca = orcaIn(20000);
 
-const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undefined, (a, r) => lot.remind(r, a)), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), folders = new Projects(orcaIn(60000)), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), packs = new Packs(path.join(ROOT, 'public', 'packs'), path.join(DATA, 'packs')), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
+const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undefined, (a, r) => lot.remind(r, a)), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), folders = new Projects(orcaIn(60000)), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), packs = new Packs(path.join(ROOT, 'public', 'packs'), path.join(DATA, 'packs')), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'), order = new Order(DATA); // nooks: how workspaces and threads look when one project fills the tower
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0, asks = 0;
 const clients = new Set();
 const terminalOps = new Set();
@@ -66,7 +66,7 @@ function normalise(worktrees) {
 async function list() { if (Date.now() - listedAt < 60000) return; listedAt = Date.now(); const ask = ++asks; try { const [r, a] = await Promise.all([orca('repo', 'list'), orca('agent', 'installed')]); if (ask === asks) repos = r.repos; types = a.agents; } catch { listedAt = Date.now() - 50000; } } // an answer from before a project was added is out of date
 async function relist() { const ask = ++asks, [r, w] = await Promise.all([orca('repo', 'list'), orca('worktree', 'ps', '--limit', '500')]); if (ask === asks) { repos = r.repos; spaces = w.worktrees; } }
 const office = () => ({ projects: repos.map((r) => ({ id: r.id, repo: r.displayName, git: r.kind === 'git', spaces: spaces.filter((w) => w.repoId === r.id && !w.isArchived).map((w) => ({ id: w.worktreeId, name: w.displayName, main: !!w.isMainWorktree, agents: w.agents?.length ?? 0 })) })), types: types.map(({ id, name, default: d }) => ({ id, name, default: d })), ideas: { repo: ideas.name(repos, settings()), folder: ideas.folder(settings()) } });
-const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: nooks.merge({ rooms: {} }).rooms, packs: packs.list() }); // the settings, plus what was designed or changed in the page
+const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: nooks.merge({ rooms: {} }).rooms, fromTop: order.list, packs: packs.list() }); // the settings, plus what was designed or changed in the page
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
 const noted = (a) => { const n = threads.note(a); return n && { ...n, parkedAt: lot.since(a, n.sig) }; };
 function push(force) {
@@ -128,6 +128,8 @@ const actions = {
   }),
   rehire: (b) => leaving.rehire(b, office(), orcaIn(180000), () => state.agents, () => push()),
   room: (b) => String(b.repo).startsWith('room:') ? nooks.set(b, state.agents.map(roomKey), settings().logos) : rooms.set(b, projects(), settings().logos),
+  // You dragged a floor up or down: all of them, from the top.
+  floors: async ({ fromTop }) => order.set(fromTop, [...projects(), ...Object.keys(nooks.saved), ...state.agents.map(roomKey)]),
   // For the launcher: a code that opens the page once, how many pages are open, and a way to stop.
   code: async () => ({ code: lock.code(), pages: clients.size, pid: process.pid }),
   quit: async () => { setTimeout(() => process.exit(0), 150); return { bye: true }; },
@@ -197,8 +199,8 @@ async function answer(req, res) {
     if (!same(req.headers['x-office-token'])) return reply(401, { error: 'Reload the page' });
     try {
       const input = JSON.parse((await bytes(req, 1e5, 'Too large')).toString());
-      if (![actions.folders, actions.folder, actions.project, actions.hire, actions.idea, actions.rehire, actions.room, actions.jot, actions.remind, actions.lot, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
-      const out = await act(input); if ([actions.mark, actions.room, actions.park, actions.jot, actions.remind, actions.lot].includes(act)) push(); else if (![actions.folders, actions.folder, actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
+      if (![actions.folders, actions.folder, actions.project, actions.hire, actions.idea, actions.rehire, actions.room, actions.floors, actions.jot, actions.remind, actions.lot, actions.code, actions.quit].includes(act) && !known(input.terminal)) return reply(404, { error: 'That agent is no longer open' });
+      const out = await act(input); if ([actions.mark, actions.room, actions.floors, actions.park, actions.jot, actions.remind, actions.lot].includes(act)) push(); else if (![actions.folders, actions.folder, actions.screen, actions.talk, actions.asked].includes(act)) setTimeout(poll, 400);
       return reply(200, out);
     } catch (e) { return reply(500, { error: String(e.message).slice(0, 300), code: e.code }); }
   }

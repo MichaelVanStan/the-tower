@@ -33,6 +33,11 @@ test('keeps a floor changed in the page, your own logo included', async () => {
   assert.equal((await post('room', { repo: 'podcast-tools', look: { label: 'Radio', logo: 'mylogo' } })).status, 200); assert.equal((await post('room', { repo: 'podcast-tools', look: { logo: 'nope' } })).status, 500);
   assert.ok(await state((x) => x.config.rooms['podcast-tools'].label === 'Radio'));
 });
+test('the floors stay in the order you drag them to, also after a restart', async () => {
+  assert.deepEqual((await state((x) => x.agents.length === 2)).config.fromTop, []); assert.equal((await post('floors', { fromTop: ['podcast-tools', 'alpha', 'nobody'] })).status, 200); assert.ok(await state((x) => x.config.fromTop.join() === 'podcast-tools,alpha'));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(DIR, 'floors.json'), 'utf8')), ['podcast-tools', 'alpha']); assert.equal((await post('floors', { fromTop: 'alpha' })).status, 500); assert.equal((await post('floors', { fromTop: [] }, 'wrong')).status, 401);
+  assert.equal((await (await fetch(`${URL_}/office.config.json`)).json()).fromTop, undefined); await post('floors', { fromTop: [] }); assert.ok(await state((x) => !x.config.fromTop.length));
+});
 test('a bad address gets an answer, and the tower keeps running', async () => {
   for (const p of ['/%', '//', '/%E0%A4%A', '/api/%', '/art', '/office.config.json%00', '/..%2f..%2fserver.mjs']) assert.ok([400, 404].includes((await raw(p)).code), p); assert.equal((await fetch(URL_)).status, 200);
 });

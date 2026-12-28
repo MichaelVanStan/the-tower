@@ -30,7 +30,7 @@ const rooms = { Beaker_Labs: room('Beaker Labs', 'Beaker', 'flask', '#8b5cf6', '
 const PLAN = 'I can do this in two steps: tidy up what is there today, then add the new part. Do you want both?';
 const said = (a, now) => { const long = `Please look at ${(a.about ?? 'this').replace(/^./, (c) => c.toLowerCase())}. I want to know three things:\n\n1. What is going wrong today, and since when\n2. The smallest change that fixes it\n3. What could break, and how we would notice\n\nDo not change anything that is live until I say so.`, short = +a.id.split('-').at(-1) % 2; return [[short ? long : 'Start with what is there now, and tell me what you would change.', 95], [short ? 'yes' : long, 42, PLAN], ...(a.said ? [[a.said, (now - a.saidAt) / 6e4, a.message || null]] : [])].map(([text, ago, to = null]) => ({ text, to, at: now - ago * 6e4 })); };
 
-export const demoConfig = (config, one) => ({ ...config, logos: {}, spaces: {}, floors: 'auto', rooms: one ? { [G]: rooms[G], 'kitchen-ideas': rooms['kitchen-ideas'] } : rooms, kitchen: { projects: ['scratchpad', 'kitchen-ideas'] } });
+export const demoConfig = (config, one) => ({ ...config, logos: {}, spaces: {}, fromTop: [], floors: 'auto', rooms: one ? { [G]: rooms[G], 'kitchen-ideas': rooms['kitchen-ideas'] } : rooms, kitchen: { projects: ['scratchpad', 'kitchen-ideas'] } });
 // Folders to choose from. `made`: projects you added here. Nothing on your disk is read or made.
 const made = [], NOGIT = ['Back Office', 'Idea Box', 'scratchpad'], disk = { '~': ['Desktop', 'Documents', 'Projects'], '~/Projects': ['bird_songs', 'lemonade_stand', 'old_website'] };
 function folders(name, b, known) {
@@ -54,7 +54,7 @@ export function demo(send, one) {
   setTimeout(() => { finish(A[10], ends[1]); emit(A); }, 1500); setTimeout(() => { finish(A[0], ends[4]); emit(A); }, 4000); setTimeout(() => { stop(A[6]); emit(A); }, 7000);
   setInterval(() => { A.forEach((a) => a.state === 'working' && !a.monitoring && Math.random() < .5 && Object.assign(a, busy())); const w = A.filter((a) => a.repo && a.state === 'working' && !a.monitoring); if (w.length > 6 && A.filter((a) => a.note && !a.note.doneAt && ['decide', 'act'].includes(a.note.need)).length < 6) finish(pick(w), pick(ends.slice(0, 4))); emit(A); }, 11000);
   return { call: async function call(name, b) {
-    if (name === 'room') return {};
+    if (['room', 'floors'].includes(name)) return {};
     if (['folders', 'folder', 'project'].includes(name)) { const known = () => demoOffice({ rooms: one ? { [G]: 1, 'kitchen-ideas': 1 } : rooms }, one).projects, r = folders(name, b, known().map((p) => p.repo)); if (name !== 'project') return r; setTimeout(() => emit(A)); return { project: known().find((p) => p.repo === r.repo) }; }
     if (name === 'idea') { name = 'hire'; b = { ...b, project: 'p:kitchen-ideas', name: b.task.split(/\s+/).slice(0, 4).join(' ') || 'New idea' }; }
     if (name === 'move') { const a = A.find((x) => x.id === b.terminal), i = A.indexOf(a); await call('hire', { ...b, task: b.task || a.title }); lot.settle(a, sig(a)); A.splice(A.indexOf(a), 1); L.unshift({ id: `left-${a.id}`, repo: a.repo, workspace: a.title, title: a.title, about: a.about, at: Date.now(), ch: b.ch, was: a }); emit(A); return { moved: true, left: `left-${a.id}`, stays: null }; }

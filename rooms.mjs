@@ -36,3 +36,11 @@ export class Rooms {
     this.saved[repo] = { ...this.saved[repo], set: { ...this.saved[repo]?.set, ...s } }; this.write(); return { saved: true };
   }
 }
+// The order of the floors from the top, once you have moved one. Projects and rooms share one list; their names never clash.
+export class Order {
+  constructor(dir) { this.file = path.join(dir, 'floors.json'); this.list = load(this.file, []).filter((k) => typeof k === 'string'); }
+  set(list, known) {
+    if (!Array.isArray(list) || list.length > 5000 || !list.every((k) => typeof k === 'string' && k && k.length <= 1000)) throw new Error('Bad request');
+    const ok = new Set([...known, ...this.list.filter((k) => !k.startsWith('room:'))]); this.list = [...new Set(list)].filter((k) => ok.has(k)); save(this.file, this.list); return { saved: true }; // a project Orca does not list right now keeps its place; a room that is gone does not come back
+  }
+}
