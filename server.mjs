@@ -12,6 +12,7 @@ import { Lock } from './lock.mjs';
 import { ThreadStore } from './threads.mjs';
 import { Hires } from './hires.mjs';
 import { Leaving } from './leaving.mjs';
+import { Models } from './models.mjs';
 import { Rooms } from './rooms.mjs';
 import { SavedLot } from './lot.mjs';
 import { roomKey } from './public/one.js';
@@ -34,6 +35,7 @@ const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undef
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0, asks = 0;
 const clients = new Set();
 const terminalOps = new Set();
+const models = new Models(orcaIn(60000), () => push()), renewing = new Set(); // renewing: fresh starts that are not at their desk yet, so nobody sees two of one person
 const clearEpochs = new Map(), pendingClear = new Set();
 let lastSent = '';
 async function terminalAction(terminal, run) {
@@ -68,7 +70,7 @@ const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: 
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
 const noted = (a) => { const n = threads.note(a); return n && { ...n, parkedAt: lot.since(a, n.sig) }; };
 function push(force) {
-  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, clearEpoch: clearEpochs.get(a.terminal) ?? 0, note: noted(a), about: threads.about(a) })), lot: lot.open, error: state.error, config: config(), problem: problem() ?? packs.problem ?? setAside(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
+  const body = JSON.stringify({ agents: state.agents.filter((a) => !renewing.has(a.hired?.key)).map((a) => ({ ...a, clearEpoch: clearEpochs.get(a.terminal) ?? 0, note: noted(a), about: threads.about(a), model: models.of(a) })), lot: lot.open, error: state.error, config: config(), problem: problem() ?? packs.problem ?? setAside(), office: office(), hires: [...hires.pending.values()].filter((h) => !h.renews), left: leaving.list() });
   if (!force && body === lastSent) return;
   lastSent = body;
   for (const c of clients) c.write(`data: ${body}\n\n`);
@@ -76,13 +78,14 @@ function push(force) {
 let polling = false;
 async function poll() {
   if (polling) return; polling = true;
-  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; for (const terminal of pendingClear) { const a = known(terminal); if (!a || (a.state === 'done' && !a.message && !a.title)) pendingClear.delete(terminal); } hires.sync(state.agents); threads.sync(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); }
+  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; for (const terminal of pendingClear) { const a = known(terminal); if (!a || (a.state === 'done' && !a.message && !a.title)) pendingClear.delete(terminal); } hires.sync(state.agents); threads.sync(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); models.look(state.agents).catch((e) => console.error('Could not see which models are in use:', e.message)); }
   catch (e) { state.error = String(e.message).slice(0, 300); }
   polling = false; try { rooms.meet(projects(), ideas.merge(repos, settings())); nooks.meet(state.agents.filter((a) => (!a.main || a.title) && a.repo !== ideas.name(repos, settings())).map((a) => ({ key: roomKey(a), name: a.main ? a.title : a.workspace, of: a.repo }))); push(); } catch (e) { console.error('config error:', e.message); }
 }
 setInterval(() => clients.size && poll(), POLL_MS);
 
 const known = (terminal) => state.agents.find((a) => a.terminal && a.terminal === terminal);
+const look = async () => normalise((await orca('worktree', 'ps', '--limit', '500')).worktrees); // who is there now, not at the last poll
 const actions = {
   async screen({ terminal }) { const t = (await orca('terminal', 'read', '--terminal', terminal, '--screen')).terminal; return { lines: t.tail ?? [], draft: t.draft, status: t.status }; }, // text typed but not sent comes apart from the screen lines
   async send({ terminal, text, session, clearEpoch }) {
@@ -115,9 +118,14 @@ const actions = {
     const r = await moving.move(a, b, { office: office(), folder: ideas.folder(settings()), about: threads.about(a), now: () => known(b.terminal) }, orcaIn(180000), () => push()); if (n && !r.stays) lot.settle(a, n.sig); return r; // parked or not, it has been taken up
   },
   // Clear ends the conversation and keeps the worker, who stays at their desk; leave closes the worker's terminal and keeps the workspace.
-  async clear({ terminal, force }) { return terminalAction(terminal, async () => { const a = known(terminal), r = await leaving.clear(a, force === true, async () => { const { worktrees } = await orca('worktree', 'ps', '--limit', '500'); return normalise(worktrees).find((v) => v.terminal === terminal); }); if (!r.ask) { threads.lost(a); clearEpochs.set(terminal, (clearEpochs.get(terminal) ?? 0) + 1); pendingClear.add(terminal); push(); } return r; }); },
+  async clear({ terminal, force }) { return terminalAction(terminal, async () => { const a = known(terminal), r = await leaving.clear(a, force === true, async () => (await look()).find((v) => v.terminal === terminal)); if (!r.ask) { threads.lost(a); clearEpochs.set(terminal, (clearEpochs.get(terminal) ?? 0) + 1); pendingClear.add(terminal); push(); } return r; }); },
   unclear: ({ terminal }) => terminalAction(terminal, () => leaving.unclear(known(terminal))),
   async leave({ terminal, force, ch }) { const a = known(terminal), r = await leaving.leave(a, force === true, ch, threads.about(a)); if (!r.ask) threads.lost(a); return r; },
+  // A fresh start on the newest model of its kind, at the same desk and with the same conversation.
+  renew: ({ terminal, key, ch, force }) => terminalAction(terminal, async () => {
+    const a = known(terminal), model = models.newer(a); if (!model) throw new Error('there is no newer model for it'); if (pendingClear.has(terminal)) throw new Error('Clear is still finishing'); renewing.add(key);
+    try { return await leaving.renew(a, { key, ch, model, about: threads.about(a), force: force === true }, look, orcaIn(180000), () => push()); } finally { renewing.delete(key); }
+  }),
   rehire: (b) => leaving.rehire(b, office(), orcaIn(180000), () => state.agents, () => push()),
   room: (b) => String(b.repo).startsWith('room:') ? nooks.set(b, state.agents.map(roomKey), settings().logos) : rooms.set(b, projects(), settings().logos),
   // For the launcher: a code that opens the page once, how many pages are open, and a way to stop.

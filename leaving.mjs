@@ -23,7 +23,7 @@ async function lastSaid(file) {
   } finally { await fd.close(); }
 }
 export class Leaving {
-  constructor(dir, orca, hires, projects = path.join(os.homedir(), '.claude', 'projects')) { Object.assign(this, { orca, hires, projects, file: path.join(dir, 'left.json'), cleared: new Map(), clearing: new Set() }); this.left = load(this.file, []); }
+  constructor(dir, orca, hires, projects = path.join(os.homedir(), '.claude', 'projects')) { Object.assign(this, { orca, hires, projects, file: path.join(dir, 'left.json'), cleared: new Map(), clearing: new Set(), wait: 600, limit: 60000 }); this.left = load(this.file, []); }
   save() { this.left = this.left.slice(0, KEEP); save(this.file, this.left); }
   list() { return this.left.map(({ id, repo, workspace, title, about, at }) => ({ id, repo, workspace, title, about, at })); }
   async conversation(a) {
@@ -61,7 +61,27 @@ export class Leaving {
     const talked = !!(a.message || a.title || a.state !== 'done'), conv = talked ? await this.conversation(a) : null;
     if (!force) { if (a.state !== 'done' && !a.monitoring) return { ask: 'working' }; if (a.monitoring) return { ask: 'job' }; if (talked && !conv) return { ask: 'lost' }; }
     await this.orca('terminal', 'close', '--terminal', a.terminal); this.cleared.delete(a.terminal); if (!conv) return { left: null };
-    this.left = [{ id: a.session ?? a.id, repo: a.repo, space: a.workspaceId, workspace: a.workspace, title: a.title, about, type: a.type, conv, ch: Number.isInteger(ch) && ch >= 0 && ch < 12 ? ch : null, at: Date.now() }, ...this.left.filter((l) => l.id !== a.session)]; this.save(); return { left: a.session ?? a.id };
+    this.keep(a, conv, ch, about); return { left: a.session ?? a.id };
+  }
+  keep(a, conv, ch, about) { this.left = [{ id: a.session ?? a.id, repo: a.repo, space: a.workspaceId, workspace: a.workspace, title: a.title, about, type: a.type, conv, ch: Number.isInteger(ch) && ch >= 0 && ch < 12 ? ch : null, at: Date.now() }, ...this.left.filter((l) => l.id !== (a.session ?? a.id))]; this.save(); }
+  // The same person at the same desk, in a newly started Claude Code on another `model`, with the same conversation. The old
+  // one is closed only once the new one is up, so if anything goes wrong before that, nothing has changed. `look` asks Orca who is there.
+  async renew(a, { key, ch, model, about, force }, look, run, changed) {
+    const busy = (v) => v.monitoring ? 'a background job is still running' : v.state !== 'done' ? 'it is in the middle of something' : '', no = (why) => { throw new Error(why); };
+    if (a.type !== 'claude') no('the tower can only update Claude'); if (!a.terminal?.startsWith('term_')) no('this one is a chat, so update it in Orca'); if (busy(a)) no(busy(a));
+    const talked = !!(a.message || a.title), [conv, screen] = await Promise.all([talked ? this.conversation(a) : null, force ? null : this.orca('terminal', 'read', '--terminal', a.terminal, '--screen')]); if (talked && !conv) no('its conversation was not found on this computer, so it stays as it is');
+    const draft = String(screen?.terminal?.draft ?? '').trim(); if (draft) return { ask: 'draft', draft: draft.slice(0, 200) }; // yours, or a suggestion from Claude Code: Orca can't tell them apart
+    const h = await this.hires.launch({ key, repo: a.repo, space: a.workspaceId, workspace: a.workspace, type: 'claude', ch, renews: a.id, joined: a.hired?.at, model }, ['agent', 'launch', '--worktree', `id:${a.workspaceId}`, '--model', model], '', run, changed);
+    const until = async (good) => { for (const end = Date.now() + this.limit; Date.now() < end; await sleep(this.wait)) { const all = await look().catch(() => []), v = all.find((x) => x.terminal === h.terminal); if (v && good(v)) return { v, old: all.find((x) => x.terminal === a.terminal) }; } return null; };
+    const stop = async (why) => { this.hires.pending.delete(key); if (h.terminal) await this.orca('terminal', 'close', '--terminal', h.terminal).catch(() => {}); no(`${why}, so it stays as it is`); };
+    const up = h.terminal && await until((v) => v.state === 'done'); if (!up) await stop('the new one did not start');
+    const { v: { id }, old: now } = up; if (!now || busy(now) || now.session !== a.session || now.message !== a.message) await stop('it started something new in the meantime');
+    if (conv) this.keep(a, conv, ch, about); const kept = this.left[0]; // on the list of who left until the conversation is open again, so it can't get lost
+    try { await this.orca('terminal', 'close', '--terminal', a.terminal); } catch (e) { if (conv) { this.left = this.left.filter((l) => l !== kept); this.save(); } await stop(`the old one did not close (${e.message})`); }
+    this.cleared.delete(a.terminal); if (!conv) return { id };
+    await this.orca('terminal', 'send', '--terminal', h.terminal, `--text=/resume ${conv}`, '--enter');
+    if (!await until((v) => !!v.title)) no('they are on the newer model, but their conversation did not open. Look in their terminal, or bring it back from “Let go earlier” under Manage workers');
+    this.left = this.left.filter((l) => l !== kept); this.save(); return { id };
   }
   // Orca starts a fresh agent its usual way, then that agent picks its old conversation up again.
   async rehire({ id, key }, office, run, agents, changed) {

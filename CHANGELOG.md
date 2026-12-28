@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Update**: when a newer model is out, workers who are still on an older one can move to it with one press, all together or one by one. They keep their desk, their face and their conversation, so you no longer have to let them go and start again. A thread also says which model it is on.
 - **Add project** (A): choose a folder in the tower, or make a new one, and go straight on to its first worker. You no longer need Orca for that. An empty folder can get Git, so each worker has a copy of their own. It is also at the end of the project list for a new worker, and for an idea that moves to a floor.
 - Set up by your own agent: copy the text in the README, paste it, and answer a few questions. `SETUP.md` is what the agent follows.
 - `npm run check` says what is set up and what is not. The port is a setting, and `"askClaude": false` stops the tower from sending anything to Claude.

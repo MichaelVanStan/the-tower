@@ -3,6 +3,8 @@
 const HOUR = 36e5, DAY = 24 * HOUR;
 export const live = (v) => v.state === 'working' && !v.monitoring;
 export const canClear = (v) => !!v.terminal && !v.terminal.startsWith('orca_session_id:') && ['claude', 'codex'].includes(v.type) && !live(v) && !v.monitoring && v.kind !== 'blocked' && !!(v.message || v.title);
+// A newer model is out than the one they run on. Only a fresh start brings it, and that waits until they are done.
+export const canRenew = (v) => v.type === 'claude' && !!v.model?.newer && !!v.terminal && !v.terminal.startsWith('orca_session_id:') && v.state === 'done' && !v.monitoring;
 export const inKitchen = (repo, config) => !repo || (config.kitchen?.projects ?? []).includes(repo);
 // `used`: new hires who have had something to do.
 export function classify(a, config, used = new Set(), now = Date.now()) {

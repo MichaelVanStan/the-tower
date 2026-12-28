@@ -142,6 +142,8 @@ In a thread, tap ` to talk, and tap it again to stop. Ctrl+` tells the tower wha
 
 **A fresh start, same person.** Press Clear in a thread, or send `/clear`, to end the conversation. They stay at their desk, and the window stays open for your next message. Undo brings a Claude conversation back.
 
+**A newer model, same person.** A Claude Code that is already running keeps to the models it came with, and Clear does not change that. When a newer one is out, the panel says how many workers are behind, and **Update** starts them again on it, with their conversation and at the same desk. One thread has the same button at the top. Whoever is busy keeps going, and you can update them when they are done. The next message after an update reads the whole conversation again, so for a long one it uses more of your limit than usual. Works for Claude in a terminal, not for Codex or for chats in Orca.
+
 **Floors** are automatic. A project Orca knows gets a floor when its first thread starts, with a name, color and furniture picked from its name. Change them with the three dots on its sign, or the Floors button. A floor where nothing is going on folds to a strip; click it to open or fold it. When the tower is taller than the window, the penthouse stays in view.
 
 ## Settings
@@ -172,7 +174,7 @@ Wall: atom, map, moneytree, clocks, planesign, pizzasign, blueprint, keys, scree
 - `launch.mjs`: starts, stops and opens the tower, and starts it when you sign in. `lock.mjs`: the key.
 - `threads.mjs`, `triage.mjs`: what each thread needs, its questions and key points, and what you did about it.
 - `lot.mjs`, `public/lot.js`: the parking lot and reminders, on disk and what goes in and out of them.
-- `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, and bring either back. Conversations are found in Claude Code's own files.
+- `hires.mjs`, `leaving.mjs`: start a worker, clear a thread, let someone go, bring either back, and start someone again on a newer model. Conversations are found in Claude Code's own files. `models.mjs`: which model each worker is on, and whether a newer one is out.
 - `rooms.mjs`: gives new projects their look, once, and keeps your changes. `packs.mjs`: finds the looks for the whole tower, and `public/pack.js` puts one on. `projects.mjs`: the folders you choose a new project from. `ideas.mjs`: the folder for ideas. `moving.mjs`: what a new worker gets when an idea moves to a floor.
 - `asked.mjs`: what you last said in a thread, and what it was an answer to. `pictures.mjs`: keeps the pictures you paste, and opens them again.
 - `public/`: `where.js` decides where each person waits, `one.js` turns one project's threads into rooms, `bench.js` keeps the free agents, `pick.js` puts the answers you press in your reply, `pictures.js` finds the pictures in your messages, `links.js` the web addresses, `md.js` lays out an answer with its tables and lists, `when.js` understands "Monday 3 pm", `alerts.js` decides what to alert you about, `spoken.js` knows the commands you can say, `tower.js` draws the building, `app.js` runs the side panel, `lift.js` decides where the elevator goes, `office.js` holds the sprites and dragging, `themes.js` the furniture sets, `logos.js` the shirt emblems, `demo.js` the demo.
