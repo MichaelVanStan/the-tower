@@ -449,7 +449,7 @@ async function clear(ids, force) {
   }));
   if (done.some((v) => v.id === sel)) { convo = null; $('#msg').focus(); } // still open, ready for your first message; what you had typed is still there
   home(); refresh();
-  const ok = done.map((v) => v.id); if (lost.length) { const caution = lost.length === 1 ? `Could not find ${names(lost)}’s earlier conversation. Clear cannot be undone.` : `Could not find the earlier conversations for ${names(lost)}. Clear cannot be undone.`; toast(`${done.length ? `Cleared ${names(done)}. ` : ''}${caution}`, () => clear(lost.map((v) => v.id), true), 'Clear anyway'); return ok; }
+  const ok = done.map((v) => v.id); if (lost.length) { const caution = lost.length === 1 && lost[0].type === 'codex' ? 'This is a Codex thread. Clear will start a new conversation; Undo will not restore this one.' : lost.length === 1 ? `Could not find ${names(lost)}’s earlier conversation. Clear will work, but Undo will not restore it.` : `Could not find the earlier conversations for ${names(lost)}. Clear will work, but Undo will not restore them.`; toast(`${done.length ? `Cleared ${names(done)}. ` : ''}${caution}`, () => clear(lost.map((v) => v.id), true), 'Clear anyway'); return ok; }
   if (bad.length) { toast(`${done.length ? `Cleared ${names(done)}. ` : ''}Not cleared. ${bad.join('. ')}`); return ok; }
   toast(`Cleared: ${names(done)}`, force ? null : async () => { for (const v of done) try { await call('unclear', { terminal: v.terminal }); tower.release(v.id); } catch (e) { toast(`Could not bring back ${place(v)}: ${e.message}`); } }); return ok;
 }
