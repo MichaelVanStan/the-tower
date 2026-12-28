@@ -73,6 +73,20 @@ test('a cleared worker keeps their desk, with an empty conversation', async () =
   says('Finished.', 'Work'); await state((x) => who(x).message === 'Finished.'); assert.deepEqual(await (await post('clear', { terminal: 'term_1', force: true })).json(), { cleared: true, undo: false }); says('', null); assert.ok(who(await state((x) => !who(x).message && who(x).state === 'done')));
   fs.rmSync(one); assert.equal((await state((x) => who(x).state === 'working')).agents.length, 2);
 });
+test('a reply and Clear cannot type into the same terminal at once', async () => {
+  const one = path.join(DIR, 'fake-one.json'), fake = path.join(DIR, 'fake-orca.json'), says = (lastAssistantMessage, conversationName) => fs.writeFileSync(one, JSON.stringify({ state: 'done', lastAssistantMessage, conversationName })), who = (d) => d.agents.find((a) => a.terminal === 'term_1');
+  says('Finished.', 'Work'); const initial = await state((x) => who(x).message === 'Finished.'), session = who(initial).session, clearEpoch = who(initial).clearEpoch, saved = fs.existsSync(fake) ? JSON.parse(fs.readFileSync(fake, 'utf8')) : { added: [], ran: [] }, before = saved.sendCount ?? 0; saved.delaySend = 800; fs.writeFileSync(fake, JSON.stringify(saved));
+  const sending = post('send', { terminal: 'term_1', text: 'Follow-up', session, clearEpoch }); await until(async () => { const s = JSON.parse(fs.readFileSync(fake, 'utf8')); return s.sendCount > before ? s : null; });
+  const clearing = await post('clear', { terminal: 'term_1', force: true }), rejected = await clearing.json(); assert.equal(clearing.status, 500); assert.match(rejected.error, /another terminal action is already in progress/i); assert.equal((await sending).status, 200);
+  delete saved.delaySend; fs.writeFileSync(fake, JSON.stringify(saved)); fs.rmSync(one);
+});
+test('a reply from a tab that missed Clear is rejected after Orca confirms the reset', async () => {
+  const one = path.join(DIR, 'fake-one.json'), fake = path.join(DIR, 'fake-orca.json'), says = (lastAssistantMessage, conversationName) => fs.writeFileSync(one, JSON.stringify({ state: 'done', lastAssistantMessage, conversationName })), who = (d) => d.agents.find((a) => a.terminal === 'term_1');
+  says('Finished.', 'Work'); const initial = await state((x) => who(x).message === 'Finished.'), session = who(initial).session, clearEpoch = who(initial).clearEpoch, before = JSON.parse(fs.readFileSync(fake, 'utf8')).sendCount ?? 0;
+  const clear = await post('clear', { terminal: 'term_1', force: true }); assert.equal(clear.status, 200); says('', null); await state((x) => who(x).state === 'done' && !who(x).message && !who(x).title);
+  const stale = await post('send', { terminal: 'term_1', text: 'Old tab reply', session, clearEpoch }), rejected = await stale.json(); assert.equal(stale.status, 500); assert.match(rejected.error, /conversation changed/i); assert.equal(JSON.parse(fs.readFileSync(fake, 'utf8')).sendCount, before + 1);
+  fs.rmSync(one); await state((x) => who(x).state === 'working');
+});
 test('says so when an agent could not answer, and why', async () => {
   const one = path.join(DIR, 'fake-one.json'), who = (d) => d.agents.find((a) => a.terminal === 'term_1'), fail = (stateStartedAt, lastAssistantMessage, error, message) => fs.writeFileSync(one, JSON.stringify({ state: 'done', stateStartedAt, lastAssistantMessage, mainAgent: { state: 'done', outcome: 'failure', failure: { error, message }, stateStartedAt } }));
   fail(5, '', 'model_not_found', 'That model is not supported.'); let a = who(await state((x) => who(x).failed)); assert.equal(a.note.need, 'act'); assert.match(a.note.headline, /^That model is not supported\. .*\/model/);

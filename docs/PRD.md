@@ -33,7 +33,7 @@ When an agent finishes, Claude Haiku reads its last message and puts it in one p
 | Failed | Stopped on an error and could not answer, such as a model it may not use. The reason is shown | Penthouse |
 | Needs an answer | Cannot continue until you choose or approve | Penthouse |
 | To do | You must do something: sign in, send, test, pay | Penthouse |
-| To read | Finished, and worth knowing | Stays at the desk with an "Unread" sign |
+| Needs feedback | Finished, waiting for your feedback | Stays at the desk with a "Check" sign |
 | Nothing needed | Finished, routine | Stays at the desk and settles by itself |
 
 **"Working" means working.** Orca keeps calling an agent "working" while a background job of its is still running, even when the agent itself stopped days ago. The tower goes by the agent's own turn: once that ends, its last message is sorted like any other. If it needs nothing, it is listed under "Only a background job running".
@@ -52,7 +52,7 @@ The side panel and the board on the penthouse wall show the same thing in the sa
 |---|---|
 | Important | Reminders whose time has come, then agents that can't go on without you, and anything time-sensitive |
 | Upcoming | Your own to-dos, then threads you set aside and reminders, with the time they come back |
-| To read | Finished, and worth knowing |
+| Needs feedback | Finished, waiting for your reply or Done |
 | Parking lot | What you will act on later, with no set time. In the panel and below the street, not on the board |
 | Working now | Running at this moment |
 
@@ -67,7 +67,7 @@ What a thread wants is shown on the board and inside that thread's own window, n
 These are two separate marks:
 
 - **Read.** "New" and bold text mean you have not opened it. Tags look the same either way. Opening it in Orca counts too. "Mark not opened" puts it back.
-- **Done.** A decision or to-do stays in line after you read it, until you reply, press Done, set it aside or park it. A report settles as soon as you open it.
+- **Done.** A decision, to-do or report stays in line after you read it, until you reply, press Done, set it aside or park it. Opening a report marks it read, but it stays flagged for feedback until you act on it.
 
 ## Follow-ups. **Built**
 
@@ -96,7 +96,7 @@ These are two separate marks:
 
 A message from your computer when someone starts to need you while you are looking at something else. Off until you press Alerts in the panel, because the browser has to ask you first.
 
-- **What is told.** You choose: everyone who needs you and reminders (the default), only what can't wait, also what is there to read, or nothing. With or without a sound. Do Not Disturb on your computer holds them back.
+- **What is told.** You choose: everyone who needs you and reminders (the default), only what can't wait, also when a report needs your feedback, or nothing. With or without a sound. Do Not Disturb on your computer holds them back.
 - **Never a pile.** One alert at a time. If more comes in before you look, it becomes "3 things need you". It goes away when you come back to the tower or the thread is handled.
 - **Never old news.** What was there when the page opened, and what you saw in the tower, is not told. While you look at the tower, nothing pops up.
 - **Every project counts,** also when the tower shows only one. A click opens the thread.

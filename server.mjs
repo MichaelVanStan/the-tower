@@ -33,7 +33,13 @@ const orca = orcaIn(20000);
 const lock = new Lock(DATA), threads = new ThreadStore(DATA, () => push(), undefined, (a, r) => lot.remind(r, a)), hires = new Hires(DATA), leaving = new Leaving(DATA, orca, hires), rooms = new Rooms(DATA), ideas = new Ideas(orca), folders = new Projects(orcaIn(60000)), moving = new Moving({ orca, hires, leaving, sumUp }), pictures = new Pictures(DATA), packs = new Packs(path.join(ROOT, 'public', 'packs'), path.join(DATA, 'packs')), lot = new SavedLot(DATA), nooks = new Rooms(DATA, 'spaces.json'); // nooks: how workspaces and threads look when one project fills the tower
 let state = { agents: [], at: 0, error: 'Waiting for Orca' }, repos = [], types = [], spaces = [], listedAt = 0, asks = 0;
 const clients = new Set();
+const terminalOps = new Set();
+const clearEpochs = new Map(), pendingClear = new Set();
 let lastSent = '';
+async function terminalAction(terminal, run) {
+  if (terminalOps.has(terminal)) throw new Error('Another terminal action is already in progress for this worker');
+  terminalOps.add(terminal); try { return await run(); } finally { terminalOps.delete(terminal); }
+}
 
 function normalise(worktrees) {
   const agents = [];
@@ -62,7 +68,7 @@ const config = () => ({ ...rooms.merge(ideas.merge(repos, settings())), spaces: 
 const projects = () => [...new Set([...repos.map((r) => r.displayName), ...state.agents.map((a) => a.repo)])].filter(Boolean);
 const noted = (a) => { const n = threads.note(a); return n && { ...n, parkedAt: lot.since(a, n.sig) }; };
 function push(force) {
-  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, note: noted(a), about: threads.about(a) })), lot: lot.open, error: state.error, config: config(), problem: problem() ?? packs.problem ?? setAside(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
+  const body = JSON.stringify({ agents: state.agents.map((a) => ({ ...a, clearEpoch: clearEpochs.get(a.terminal) ?? 0, note: noted(a), about: threads.about(a) })), lot: lot.open, error: state.error, config: config(), problem: problem() ?? packs.problem ?? setAside(), office: office(), hires: [...hires.pending.values()], left: leaving.list() });
   if (!force && body === lastSent) return;
   lastSent = body;
   for (const c of clients) c.write(`data: ${body}\n\n`);
@@ -70,7 +76,7 @@ function push(force) {
 let polling = false;
 async function poll() {
   if (polling) return; polling = true;
-  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; hires.sync(state.agents); threads.sync(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); }
+  try { const [w] = await Promise.all([orca('worktree', 'ps', '--limit', '500'), list()]); spaces = w.worktrees; state = { agents: normalise(spaces), at: Date.now(), error: null }; for (const terminal of pendingClear) { const a = known(terminal); if (!a || (a.state === 'done' && !a.message && !a.title)) pendingClear.delete(terminal); } hires.sync(state.agents); threads.sync(state.agents); lot.sync(state.agents, (a) => threads.note(a)?.sig); }
   catch (e) { state.error = String(e.message).slice(0, 300); }
   polling = false; try { rooms.meet(projects(), ideas.merge(repos, settings())); nooks.meet(state.agents.filter((a) => (!a.main || a.title) && a.repo !== ideas.name(repos, settings())).map((a) => ({ key: roomKey(a), name: a.main ? a.title : a.workspace, of: a.repo }))); push(); } catch (e) { console.error('config error:', e.message); }
 }
@@ -79,21 +85,19 @@ setInterval(() => clients.size && poll(), POLL_MS);
 const known = (terminal) => state.agents.find((a) => a.terminal && a.terminal === terminal);
 const actions = {
   async screen({ terminal }) { const t = (await orca('terminal', 'read', '--terminal', terminal, '--screen')).terminal; return { lines: t.tail ?? [], draft: t.draft, status: t.status }; }, // text typed but not sent comes apart from the screen lines
-  async send({ terminal, text }) {
+  async send({ terminal, text, session, clearEpoch }) {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) throw new Error('Nothing to send');
-    await orca('terminal', 'send', '--terminal', terminal, `--text=${text}`, '--enter'); const a = known(terminal), n = threads.note(a); threads.mark(a, 'replied'); if (n) lot.settle(a, n.sig); return { sent: true };
+    return terminalAction(terminal, async () => { const a = known(terminal); if (pendingClear.has(terminal)) throw new Error('Clear is still finishing. Check again after the worker is ready.'); if (session === undefined || clearEpoch !== (clearEpochs.get(terminal) ?? 0) || session !== a?.session) throw new Error('This conversation changed. Refresh the tower and check it before sending.'); await orca('terminal', 'send', '--terminal', terminal, `--text=${text}`, '--enter'); const current = known(terminal), n = threads.note(current); threads.mark(current, 'replied'); if (n) lot.settle(current, n.sig); return { sent: true }; });
   },
   async key({ terminal, key }) {
-    const seq = { 1: '1', 2: '2', 3: '3', 4: '4', enter: '\r', esc: '\x1b', up: '\x1b[A', down: '\x1b[B' }[key];
-    if (!seq) throw new Error('Unknown key');
-    await orca('terminal', 'send', '--terminal', terminal, `--text=${seq}`); return { sent: true };
+    return terminalAction(terminal, async () => { const seq = { 1: '1', 2: '2', 3: '3', 4: '4', enter: '\r', esc: '\x1b', up: '\x1b[A', down: '\x1b[B' }[key]; if (!seq) throw new Error('Unknown key'); await orca('terminal', 'send', '--terminal', terminal, `--text=${seq}`); return { sent: true }; });
   },
   // The conversation from the agent's own transcript: readable, unlike a terminal's scrollback.
   async talk({ terminal }) { const a = known(terminal); if (!a.session) throw new Error('Orca has no transcript for this agent'); const r = await orca('agent', 'read', a.session, '--limit', '100'); return { entries: r.entries ?? [], limited: !!r.limited }; },
   // What you last said in a thread, in full, with a few things you said before it.
   asked: ({ terminal }) => lastAsks(known(terminal)),
   // Raw keys, for menus and prompts. Nothing is added, so Enter is only pressed when you press it.
-  async type({ terminal, text }) { if (typeof text !== 'string' || !text || text.length > 20000) throw new Error('Nothing to type'); await orca('terminal', 'send', '--terminal', terminal, `--text=${text}`); return { sent: true }; },
+  async type({ terminal, text }) { if (typeof text !== 'string' || !text || text.length > 20000) throw new Error('Nothing to type'); return terminalAction(terminal, async () => { await orca('terminal', 'send', '--terminal', terminal, `--text=${text}`); return { sent: true }; }); },
   // Starts a real agent, in a new workspace or an existing one, without switching Orca's view.
   hire: (b) => hires.start(b, office(), orcaIn(180000), () => push()),
   // A thread with no project. All of them share one folder and its one workspace.
@@ -111,8 +115,8 @@ const actions = {
     const r = await moving.move(a, b, { office: office(), folder: ideas.folder(settings()), about: threads.about(a), now: () => known(b.terminal) }, orcaIn(180000), () => push()); if (n && !r.stays) lot.settle(a, n.sig); return r; // parked or not, it has been taken up
   },
   // Clear ends the conversation and keeps the worker, who stays at their desk; leave closes the worker's terminal and keeps the workspace.
-  async clear({ terminal, force }) { const a = known(terminal), r = await leaving.clear(a, force === true); if (!r.ask) threads.lost(a); return r; },
-  unclear: ({ terminal }) => leaving.unclear(known(terminal)),
+  async clear({ terminal, force }) { return terminalAction(terminal, async () => { const a = known(terminal), r = await leaving.clear(a, force === true, async () => { const { worktrees } = await orca('worktree', 'ps', '--limit', '500'); return normalise(worktrees).find((v) => v.terminal === terminal); }); if (!r.ask) { threads.lost(a); clearEpochs.set(terminal, (clearEpochs.get(terminal) ?? 0) + 1); pendingClear.add(terminal); push(); } return r; }); },
+  unclear: ({ terminal }) => terminalAction(terminal, () => leaving.unclear(known(terminal))),
   async leave({ terminal, force, ch }) { const a = known(terminal), r = await leaving.leave(a, force === true, ch, threads.about(a)); if (!r.ask) threads.lost(a); return r; },
   rehire: (b) => leaving.rehire(b, office(), orcaIn(180000), () => state.agents, () => push()),
   room: (b) => String(b.repo).startsWith('room:') ? nooks.set(b, state.agents.map(roomKey), settings().logos) : rooms.set(b, projects(), settings().logos),

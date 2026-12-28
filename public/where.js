@@ -2,6 +2,7 @@
 // table, asleep once nothing has been open for a while. Kept apart from the page so it can be tested.
 const HOUR = 36e5, DAY = 24 * HOUR;
 export const live = (v) => v.state === 'working' && !v.monitoring;
+export const canClear = (v) => !!v.terminal && !v.terminal.startsWith('orca_session_id:') && ['claude', 'codex'].includes(v.type) && !live(v) && !v.monitoring && v.kind !== 'blocked' && !!(v.message || v.title);
 export const inKitchen = (repo, config) => !repo || (config.kitchen?.projects ?? []).includes(repo);
 // `used`: new hires who have had something to do.
 export function classify(a, config, used = new Set(), now = Date.now()) {
@@ -13,7 +14,7 @@ export function classify(a, config, used = new Set(), now = Date.now()) {
   else if (n.doneAt || n.repliedAt) kind = 'settled'; else if (n.laterUntil > now) kind = 'later';
   else if (back && !['decide', 'act'].includes(n.need)) { kind = 'back'; place = 'queue'; }
   else if (n.need === 'decide' || n.need === 'act') { kind = a.failed ? 'failed' : a.state === 'done' || a.monitoring ? n.need : 'blocked'; place = 'queue'; } // failed: it stopped on an error and could not answer
-  else kind = n.need === 'review' && !n.seenAt ? 'report' : 'settled';
+  else kind = n.need === 'review' ? 'report' : 'settled';
   if (kind === 'settled' && a.monitoring) kind = 'watching'; // nothing for you, but its background job is still going
   const waited = kind === 'parked' ? now - n.parkedAt : age, joined = a.hired && now - a.hired.at < 12 * HOUR && a.since - a.hired.at < 18e4 && !used.has(a.id); // joined: a new hire who has had nothing to do yet
   const fresh = kind === 'free' ? joined || waited < rest : ['settled', 'parked'].includes(kind) && waited < rest; if (kind === 'settled' && !fresh) kind = 'asleep'; // fresh keeps their floor open

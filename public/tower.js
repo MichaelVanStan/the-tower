@@ -12,8 +12,8 @@ import { emblem } from './logos.js';
 const SLAB = 12, SIGN = 12, FH = 88, SHAFT = 64, CAR = 58, PITCH = 74, TOP = 22, GROUND = 16, MAXDESKS = 6, WALK = 62, STEP = 4, BOARD = 142, STRIP = 38, RAIL = 6, STAND = 30, LOT = 30, VAN = 34, BAY = 42, DOOR = 34; // STEP: pixels walked per frame, so feet do not slide
 const EXTRA = { plus: ['.......', '...#...', '...#...', '.#####.', '...#...', '...#...', '.......'] };
 // What people hold up when they want something from you. Words, because icons had to be guessed.
-const SIGNS = { blocked: ['Input', '#ef5b4c', '#fff'], failed: ['Failed', '#ef5b4c', '#fff'], decide: ['Answer', '#f2b63c', '#241f2b'], act: ['To do', '#f2b63c', '#241f2b'], back: ['Back', '#f2b63c', '#241f2b'], report: ['Unread', '#8fc3ff', '#14202e'], later: ['Later', '#e9e2d3', '#5d5668'], parked: ['Parked', '#2f6fd0', '#fff'], leaving: ['Bye', '#e9e2d3', '#5d5668'] };
-export const COLUMNS = [['now', 'Important'], ['next', 'Upcoming'], ['read', 'To read']];
+const SIGNS = { blocked: ['Input', '#ef5b4c', '#fff'], failed: ['Failed', '#ef5b4c', '#fff'], decide: ['Answer', '#f2b63c', '#241f2b'], act: ['To do', '#f2b63c', '#241f2b'], back: ['Back', '#f2b63c', '#241f2b'], report: ['CHECK', '#f2b63c', '#241f2b'], later: ['Later', '#e9e2d3', '#5d5668'], parked: ['Parked', '#2f6fd0', '#fff'], leaving: ['Bye', '#e9e2d3', '#5d5668'], ready: ['READY', '#bfe6c4', '#15331e'], quiet: ['QUIET', '#cfc8da', '#211b2b'] };
+export const COLUMNS = [['now', 'Important'], ['next', 'Upcoming'], ['read', 'Needs feedback']];
 
 export class Tower extends Office {
   kitchenHas(repo) { return inKitchen(repo, this.config); }
@@ -41,6 +41,7 @@ export class Tower extends Office {
   faceOn(repo, type, from) { const a = this.actors.get(from), ch = a && (type === 'claude') === a.ch < 11 ? a.ch : null; return faceFor({ id: from ?? repo, repo, type, ch }, [...this.actors.values()].filter((o) => o !== a)); }
   release(id) { const a = this.actors.get(id); if (a) { a.hold = null; a.bound = 0; this.assign(); } }
   layout() {
+    this.noteCache = null;
     const box = this.c.parentElement, cw = box.clientWidth, ch = box.clientHeight; if (!cw || !ch || !this.config.rooms) return;
     const by = new Map(); for (const v of [...this.views].sort(oldest)) { if (!by.has(v.repo)) by.set(v.repo, []); by.get(v.repo).push(v); }
     const own = this.config.ownFloorFromThreads ?? 3, floors = [], small = [], loose = [], seen = this.visited(), wait = []; this.pend = [];
@@ -190,8 +191,8 @@ export class Tower extends Office {
   // The board's notes: one per thread, in its project's colour, in the same order as the panel. A reminder is a small clock.
   pinnedTo(key) { const due = this.dues.filter((d) => d.board === key).map((d) => ({ id: d.id, v: { ...d, clock: true, seen: key !== 'now' } })), them = this.views.filter((v) => v.board === key).sort((a, b) => a.order - b.order).map((v) => ({ id: v.id, v })); return key === 'now' ? [...due, ...them] : [...them, ...due]; }
   notes() {
-    if (!this.boardAt || !this.bases) return []; const y = this.bases[this.pf] - FH + SLAB + SIGN + 19, w = BOARD / 3;
-    return COLUMNS.flatMap(([key], c) => this.pinnedTo(key).slice(0, 6).map((n, i) => ({ ...n, x: Math.round(this.boardAt + c * w + 4 + (i % 3) * 14), y: y + Math.floor(i / 3) * 14 })));
+    if (!this.boardAt || !this.bases) return []; if (this.noteCache) return this.noteCache; const y = this.bases[this.pf] - FH + SLAB + SIGN + 19, w = BOARD / 3;
+    return this.noteCache = COLUMNS.flatMap(([key], c) => this.pinnedTo(key).slice(0, 6).map((n, i) => ({ ...n, x: Math.round(this.boardAt + c * w + 4 + (i % 3) * 14), y: y + Math.floor(i / 3) * 14 })));
   }
   clock(x, y, color) { this.rect(color, x, y, 11, 11); this.rect('#fffaf0', x + 2, y + 1, 7, 9); this.rect('#fffaf0', x + 1, y + 2, 9, 7); this.rect('#17141d', x + 5, y + 2, 1, 4); this.rect('#17141d', x + 5, y + 5, 3, 1); }
   decorate(u, b, y) {
@@ -238,10 +239,10 @@ export class Tower extends Office {
         for (let i = 0; i < Math.min(4, v.helpers); i++) this.rect('#f2b63c', p.sx + 32 + i * 4, p.y - 27, 3, 3); if (v.pr?.state === 'open') { this.rect('#17141d', p.sx + 67, p.y - 36, 1, 14); this.rect({ success: '#5fbf77', failure: '#ef5b4c' }[v.pr.checks] ?? '#f2b63c', p.sx + 68, p.y - 36, 6, 5); } }
       else if (seated) this.spr('t.table', this.tableX(p.t), p.y);
       if (!seated) walkers.push([v, a, img, n, ph]);
-      over.push(() => { const sign = () => { const w = v.urgent ? [SIGNS[v.kind][0], ...SIGNS.blocked.slice(1)] : SIGNS[v.kind]; signs.push([w[0], w[1], w[2], v.board && !v.seen, a.x + (p.flip && seated ? -6 : 3), a.y - 53 + bob]); }, bx = a.x + (p.flip && seated ? -19 : 6), bob = v.place === 'queue' && !still.matches ? Math.round(Math.sin(t * 4 + ph)) : 0, by = a.y - 65 + bob;
+      over.push(() => { const sign = () => { const badge = v.kind === 'free' ? SIGNS.ready : ['settled', 'asleep'].includes(v.kind) ? SIGNS.quiet : null, w = badge ?? (v.urgent ? [SIGNS[v.kind][0], ...SIGNS.blocked.slice(1)] : SIGNS[v.kind]); signs.push([w[0], w[1], w[2], v.board && !v.seen, a.x + (p.flip && seated ? -6 : 3), a.y - 53 + bob]); }, bx = a.x + (p.flip && seated ? -19 : 6), bob = v.place === 'queue' && !still.matches ? Math.round(Math.sin(t * 4 + ph)) : 0, by = a.y - 65 + bob;
         if (a.air) return; if (temp) return a.rest && this.icon(EXTRA.plus, bx, a.y - 65, '#d7dbe6', '#4b4660'); if (v.place === 'queue' || v.kind === 'leaving') return sign(); if (!seated) return;
-        if (v.kind === 'working') this.bubble(toolIcon(v.tool), bx, by); else if (v.kind === 'watching' || v.kind === 'starting') this.bubble('wait', bx, by); else if (v.kind === 'sorting') this.bubble('think', bx, by); else if (['report', 'later', 'parked'].includes(v.kind)) sign(); else if (v.kind === 'settled' && v.fresh) this.bubble('done', bx, by, '#bfe6c4');
-        else if (v.kind === 'asleep') this.zs(a.x + 8, a.y - 46, t, ph); }); }
+        if (v.kind === 'working') this.bubble(toolIcon(v.tool), bx, by); else if (v.kind === 'watching' || v.kind === 'starting') this.bubble('wait', bx, by); else if (v.kind === 'sorting') this.bubble('think', bx, by); else if (['report', 'later', 'parked', 'free', 'settled'].includes(v.kind)) sign();
+        else if (v.kind === 'asleep') { sign(); this.zs(a.x + 8, a.y - 46, t, ph); } }); }
     for (const u of this.suites) { if (u.strip) continue; const y = this.bases[u.fi] - FH + SLAB + SIGN; if (busy.has(u.repo)) { for (let x = u.x + 30; x < u.x + u.w - 16; x += 72) { this.rect('#fff6d8', x, y, 18, 2); this.rect('rgba(255,240,190,.07)', x - 12, y + 2, Math.min(42, u.x + u.w - x + 12), FH - SLAB - SIGN - 2); } } else this.rect('rgba(9,7,26,.6)', u.x, y, u.w - (u.x + u.w < this.in0 + this.IW ? 2 : 0), FH - SLAB - SIGN); }
     const q = this.views.filter((v) => v.place === 'queue').length; this.spr('t.exec', this.bossX, this.bases[this.pf]);
     for (const n of this.notes()) { const on = this.hover === n.id || this.sel === n.id; this.rect(on ? '#fff' : '#0f1512', n.x - 1, n.y - 1, 13, 13); if (n.v.clock) this.clock(n.x, n.y, n.v.repo ? this.roomOf(n.v.repo).color : '#b9bdc9'); else { this.rect(this.roomOf(n.v.repo).color, n.x, n.y, 11, 11); g.drawImage(this.logo(n.v.repo), n.x, n.y); } if (!n.v.seen) { this.rect('#fff', n.x + 8, n.y - 2, 5, 5); this.rect('#ef3b2c', n.x + 9, n.y - 1, 3, 3); } }

@@ -18,7 +18,7 @@ export const toolIcon = (t) => !t ? 'think' : /bash|shell|terminal/i.test(t) ? '
 export class Office {
   constructor(canvas, { onPick, onHover, onDrop, pinned }) {
     this.c = canvas; this.ctx = canvas.getContext('2d'); this.w = document.createElement('canvas'); this.g = this.w.getContext('2d');
-    this.pin = pinned; this.actors = new Map(); this.tints = new Map(); this.views = []; this.config = { rooms: {} }; let press = null;
+    this.pin = pinned; this.actors = new Map(); this.tints = new Map(); this.roomCache = new Map(); this.views = []; this.config = { rooms: {} }; let press = null;
     const xy = (e) => { if (e.currentTarget === pinned && !press?.on) { const r = pinned.getBoundingClientRect(); return [this.pinAt[0] + (e.clientX - r.left) / this.s, this.pinAt[1] + (e.clientY - r.top) / this.s]; } const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / this.s, (e.clientY - r.top) / this.s]; }, cursor = (c) => { for (const o of [canvas, pinned]) if (o) o.style.cursor = c; }, hover = (e) => { const id = this.hit(...xy(e)); cursor(!id ? '' : id.startsWith('temp:') ? 'grab' : 'pointer'); this.hover = id; onHover(id, e); };
     this.dragging = () => !!press?.on; for (const o of [canvas, pinned]) if (o) {
     o.onpointerdown = (e) => { if (e.button) return; const [x, y] = xy(e), id = this.hit(x, y); press = { id, x, y, on: false, can: this.canDrag(id, x, y) }; if (press.can) o.setPointerCapture(e.pointerId); };
@@ -31,7 +31,7 @@ export class Office {
   async load() {
     await this.wear(null); await document.fonts.load('16px VT323');
     let last = performance.now();
-    const tick = (now) => { requestAnimationFrame(tick); if (now - last < 40 && !this.due) return; this.due = false; const dt = Math.min(.1, (now - last) / 1000); last = now; this.move(dt); if (!this.covered()) this.draw(now / 1000); };
+    const tick = (now) => { requestAnimationFrame(tick); if (now - last < 30 && !this.due) return; this.due = false; const dt = Math.min(.1, (now - last) / 1000); last = now; this.move(dt); if (!this.covered()) this.draw(now / 1000); };
     requestAnimationFrame(tick);
   }
   // Puts on another look, or with null the one it comes with. Says false if another was chosen meanwhile.
@@ -50,11 +50,11 @@ export class Office {
     g.putImageData(d, 0, 0); this.tints.set(hex, c); return c;
   }
   looks = new Map(); covered = () => false; // is something over the whole picture? Then people still walk, but nothing is drawn
-  roomOf(repo) { const set = Object.hasOwn(this.config.rooms, repo) ? this.config.rooms[repo] : {}; if (!this.looks.has(repo)) this.looks.set(repo, design(repo ?? '')); const r = { ...this.looks.get(repo), ...(set.floor ? { theme: null } : {}), ...set }, t = THEMES[r.theme]; return t ? { ...r, floor: t.floor, wall: t.wall } : r; }
+  roomOf(repo) { if (this.roomCache.has(repo)) return this.roomCache.get(repo); const set = Object.hasOwn(this.config.rooms, repo) ? this.config.rooms[repo] : {}; if (!this.looks.has(repo)) this.looks.set(repo, design(repo ?? '')); const r = { ...this.looks.get(repo), ...(set.floor ? { theme: null } : {}), ...set }, t = THEMES[r.theme], room = t ? { ...r, floor: t.floor, wall: t.wall } : r; this.roomCache.set(repo, room); return room; }
   logo(repo) { const r = this.roomOf(repo), k = `${r.color}|${r.logo ?? r.label}`; this.logos ??= new Map(); if (!this.logos.has(k)) this.logos.set(k, emblem(r, this.shade(r.color, .42), this.config?.logos)); return this.logos.get(k); }
   // The same emblem as a picture for the side panel, on the project's colour.
   logoURL(repo) { const r = this.roomOf(repo), k = `url|${r.color}|${r.logo ?? r.label}`; this.logos ??= new Map(); if (!this.logos.has(k)) { const c = document.createElement('canvas'); c.width = c.height = 11; const g = c.getContext('2d'); g.fillStyle = r.color; g.fillRect(0, 0, 11, 11); g.drawImage(this.logo(repo), 0, 0); this.logos.set(k, c.toDataURL()); } return this.logos.get(k); }
-  update(views, config) { this.views = views; this.config = config; still.mode = config.animations ?? 'system'; this.layout(); }
+  update(views, config) { this.views = views; this.config = config; this.roomCache.clear(); still.mode = config.animations ?? 'system'; this.layout(); }
 
   spr(name, x, y, { img = this.img, flip } = {}) { // x centre, y bottom
     const [sx, sy, w, h] = this.map[name], g = this.g, X = Math.round(x - w / 2), Y = Math.round(y - h);

@@ -1,7 +1,7 @@
 // Where each person waits, and who is free in the kitchen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, nearest } from '../public/where.js';
+import { canClear, classify, nearest } from '../public/where.js';
 import { faceFor } from '../public/faces.js';
 import { Bench, MOST } from '../public/bench.js';
 
@@ -13,18 +13,28 @@ test('someone who needs you waits in the penthouse for as long as it takes', () 
   for (const hours of [0.1, 6, 12, 71, 24 * 10]) for (const need of ['decide', 'act']) assert.equal(at(agent(hours, need)), 'queue', `${need} after ${hours} hours`);
   assert.equal(at(agent(12, 'decide', { state: 'blocked' })), 'queue'); assert.equal(at(agent(80, 'act', { state: 'working', monitoring: true })), 'queue');
 });
-test('something to read, or set aside, keeps them at their desk', () => {
+test('a report, or something set aside, keeps them at their desk', () => {
   assert.equal(at(agent(12, 'review', {}, { seenAt: null })), 'desk'); assert.equal(at(agent(12, 'decide', {}, { laterUntil: now + H })), 'desk'); assert.equal(at(agent(12, 'decide', {}, { laterUntil: now - 1 })), 'queue');
 });
+test('a report stays flagged after it is opened, until you reply or mark it done', () => {
+  assert.equal(see(agent(2, 'review', {}, { seenAt: null })).kind, 'report');
+  assert.equal(see(agent(2, 'review', {}, { seenAt: now - H })).kind, 'report');
+  assert.equal(see(agent(0.1, 'review', {}, { seenAt: now - H, repliedAt: now })).kind, 'settled');
+  assert.equal(see(agent(0.1, 'review', {}, { seenAt: now - H, doneAt: now })).kind, 'settled');
+});
 test('whoever has nothing open falls asleep at their desk after an hour', () => {
-  assert.equal(how(agent(0.5, 'none')), 'settled at the desk'); for (const a of [agent(1.1, 'none'), agent(20, 'review'), agent(6, 'decide', {}, { doneAt: now })]) assert.equal(how(a), 'asleep at the desk');
+  assert.equal(how(agent(0.5, 'none')), 'settled at the desk'); for (const a of [agent(1.1, 'none'), agent(6, 'decide', {}, { doneAt: now })]) assert.equal(how(a), 'asleep at the desk');
   assert.equal(how(agent(1.1, 'none'), { sleepAfterHours: 4 }), 'settled at the desk'); assert.equal(how(agent(5, 'none'), { sleepAfterHours: 4 }), 'asleep at the desk');
 });
 test('nobody sleeps while there is something for you', () => {
-  for (const a of [agent(12, 'decide'), agent(12, 'review', {}, { seenAt: null }), agent(12, 'decide', {}, { laterUntil: now + H }), agent(12, 'decide', {}, { parkedAt: now - 5 * H }), agent(12, 'none', { state: 'working', monitoring: true })]) assert.notEqual(see(a).kind, 'asleep');
+  for (const a of [agent(12, 'decide'), agent(12, 'review', {}, { seenAt: null }), agent(12, 'review'), agent(12, 'decide', {}, { laterUntil: now + H }), agent(12, 'decide', {}, { parkedAt: now - 5 * H }), agent(12, 'none', { state: 'working', monitoring: true })]) assert.notEqual(see(a).kind, 'asleep');
 });
 test('working, sorting or running a background job keeps them at their desk', () => {
   assert.equal(at(agent(5, null, { state: 'working', message: '' })), 'desk'); assert.equal(at(agent(5, null)), 'desk'); assert.equal(at(agent(5, 'none', { state: 'working', monitoring: true })), 'desk');
+});
+test('a conversation cannot be cleared while a background job is still running', () => {
+  const v = { terminal: 'term_1', type: 'claude', state: 'working', monitoring: true, kind: 'watching', message: 'Done.', title: 'Work' };
+  assert.equal(canClear(v), false); assert.equal(canClear({ ...v, monitoring: false, state: 'done', kind: 'settled' }), true);
 });
 test('whoever has no conversation is awake at their desk, however long it takes', () => {
   const clear = { message: '', title: null }; for (const hours of [0.1, 1.1, 20]) assert.equal(how(agent(hours, null, clear)), 'free at the desk');
@@ -49,7 +59,7 @@ test('kitchen threads stay in the kitchen', () => {
   assert.equal(at(agent(5, 'decide', { repo: 'scratchpad' })), 'queue');
 });
 test('nobody disappears, however long they are quiet', () => {
-  for (const days of [4, 30, 400]) { assert.equal(how(agent(24 * days, 'none')), 'asleep at the desk'); assert.equal(how(agent(24 * days, 'review', {}, { seenAt: null })), 'report at the desk'); assert.equal(how(agent(24 * days, null, { message: '', title: null })), 'free at the desk'); }
+  for (const days of [4, 30, 400]) { assert.equal(how(agent(24 * days, 'none')), 'asleep at the desk'); assert.equal(how(agent(24 * days, 'review')), 'report at the desk'); assert.equal(how(agent(24 * days, null, { message: '', title: null })), 'free at the desk'); }
 });
 test('desks: whoever is awake sits by the elevator, and the longest asleep at the far end', () => {
   const team = (...L) => L.map(([id, ...x]) => see({ ...agent(...x), id, hired: { at: Number(id.slice(1)) } })).sort(nearest).map((v) => v.id).join(' '), work = { state: 'working', message: '' }, clear = { message: '', title: null };

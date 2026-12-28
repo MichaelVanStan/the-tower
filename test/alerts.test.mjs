@@ -19,5 +19,5 @@ test('you choose how much is told', () => {
 });
 test('it says who, and what they want', () => {
   assert.deepEqual(wording([w('a')]), { title: 'Shop / a needs your answer', body: 'Question a' }); assert.equal(wording([w('a', 'now', { urgent: true })]).title, 'Urgent: Shop / a needs your answer'); assert.deepEqual(wording([w('a', 'now', { kind: 'remind', who: '', text: 'Call the bank' })]), { title: 'Reminder', body: 'Call the bank' });
-  assert.deepEqual(wording(['a', 'b', 'c', 'd'].map((k) => w(k))), { title: '4 things need you', body: 'Shop / a: Question a\nShop / b: Question b\nShop / c: Question c\nand 1 more' }); assert.equal(wording([w('a', 'read', { kind: 'report' }), w('b', 'read', { kind: 'report' })]).title, '2 threads have something to read'); assert.equal(wording([]), null);
+  assert.deepEqual(wording(['a', 'b', 'c', 'd'].map((k) => w(k))), { title: '4 things need you', body: 'Shop / a: Question a\nShop / b: Question b\nShop / c: Question c\nand 1 more' }); assert.equal(wording([w('a', 'read', { kind: 'report' }), w('b', 'read', { kind: 'report' })]).title, '2 threads are waiting for your feedback'); assert.equal(wording([]), null);
 });

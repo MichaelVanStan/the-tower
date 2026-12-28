@@ -9,36 +9,47 @@ const CLEAR = { claude: '/clear', codex: '/new' }, TAILS = [4e5, 4e6, 4e7], KEEP
 const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // The last thing the agent wrote in a transcript, and the thread's title. Reads the end of the file, and
 // further back only when a big tool result sits after the last words.
-function lastSaid(file) {
-  const fd = fs.openSync(file, 'r');
+async function lastSaid(file) {
+  const fd = await fs.promises.open(file, 'r');
   try {
-    const { size } = fs.fstatSync(fd);
+    const { size } = await fd.stat();
     for (const tail of TAILS) {
-      const n = Math.min(size, tail), b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, size - n); const text = b.toString('utf8');
+      const n = Math.min(size, tail), b = Buffer.alloc(n), { bytesRead } = await fd.read(b, 0, n, size - n), text = b.toString('utf8', 0, bytesRead);
       for (const l of text.split('\n').reverse()) { if (!l.includes('"assistant"')) continue; let j; try { j = JSON.parse(l); } catch { continue; }
         const t = j.type === 'assistant' && !j.isSidechain && Array.isArray(j.message?.content) ? j.message.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n') : ''; if (t.trim()) return { said: flat(t), text }; }
       if (n === size) break;
     }
     return { said: '', text: '' };
-  } finally { fs.closeSync(fd); }
+  } finally { await fd.close(); }
 }
 export class Leaving {
-  constructor(dir, orca, hires) { Object.assign(this, { orca, hires, file: path.join(dir, 'left.json'), cleared: new Map() }); this.left = load(this.file, []); }
+  constructor(dir, orca, hires, projects = path.join(os.homedir(), '.claude', 'projects')) { Object.assign(this, { orca, hires, projects, file: path.join(dir, 'left.json'), cleared: new Map(), clearing: new Set() }); this.left = load(this.file, []); }
   save() { this.left = this.left.slice(0, KEEP); save(this.file, this.left); }
   list() { return this.left.map(({ id, repo, workspace, title, about, at }) => ({ id, repo, workspace, title, about, at })); }
   async conversation(a) {
     if (a.type !== 'claude' || !a.path) return null; let said = a.message;
     if (!said && a.session) said = (await this.orca('agent', 'read', a.session, '--limit', '20').catch(() => ({}))).entries?.findLast((e) => e.role === 'assistant' && e.text)?.text;
-    const want = flat(said).slice(0, 200), dir = path.join(os.homedir(), '.claude', 'projects', path.resolve(a.path).replace(/[^a-zA-Z0-9]/g, '-')); if (!want || !fs.existsSync(dir)) return null;
-    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl') && UUID.test(f.slice(0, -6))).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((x, y) => y.t - x.t).slice(0, 60);
-    const same = []; for (const { f } of files) { const { said, text } = lastSaid(path.join(dir, f)); if (want.length < 200 ? said === want : said.startsWith(want)) { if (a.title && text.includes(`Title":${JSON.stringify(a.title)}`)) return f.slice(0, -6); same.push(f.slice(0, -6)); } }
+    const want = flat(said).slice(0, 200), dir = path.join(this.projects, path.resolve(a.path).replace(/[^a-zA-Z0-9]/g, '-')); if (!want) return null;
+    let entries; try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return null; }
+    const files = await Promise.all(entries.filter((e) => e.isFile() && e.name.endsWith('.jsonl') && UUID.test(e.name.slice(0, -6))).map(async ({ name: f }) => {
+      try { return { f, t: (await fs.promises.stat(path.join(dir, f))).mtimeMs }; } catch { return null; }
+    }));
+    const session = String(a.session ?? '').replace(/^orca_session_id:/, ''), ordered = files.filter(Boolean).sort((x, y) => (y.f === `${session}.jsonl`) - (x.f === `${session}.jsonl`) || y.t - x.t).slice(0, 60);
+    const same = []; for (const { f } of ordered) { let result; try { result = await lastSaid(path.join(dir, f)); } catch { continue; } const { said, text } = result; if (want.length < 200 ? said === want : said.startsWith(want)) { if (a.title && text.includes(`Title":${JSON.stringify(a.title)}`)) return f.slice(0, -6); same.push(f.slice(0, -6)); } }
     return same.length === 1 ? same[0] : null; // two that ended with the same words and no title to tell them apart: better to say so than to bring back the wrong one
   }
   // `ask` comes back instead of acting when something would be lost; the page then asks once.
-  async clear(a, force) {
+  async clear(a, force, current = async () => a) {
+    const terminal = a?.terminal; if (this.clearing.has(terminal)) throw new Error('Clear is already in progress for this worker'); this.clearing.add(terminal);
+    try { return await this.clearOnce(a, force, current); } finally { this.clearing.delete(terminal); }
+  }
+  async clearOnce(a, force, current) {
     if (!a.terminal?.startsWith('term_')) throw new Error('this one is a chat, so clear it in Orca');
-    if (!CLEAR[a.type]) throw new Error('the tower can only clear Claude and Codex'); if (a.state !== 'done' && !a.monitoring) throw new Error('it is in the middle of something'); if (!a.message && !a.title) throw new Error('it is already clear');
-    const conv = await this.conversation(a); if (!conv && !force) return { ask: 'lost' };
+    if (!CLEAR[a.type]) throw new Error('the tower can only clear Claude and Codex'); if (a.monitoring) throw new Error('a background job is still running'); if (a.state !== 'done') throw new Error('it is in the middle of something'); if (!a.message && !a.title) throw new Error('it is already clear');
+    const conv = force ? null : await this.conversation(a), latest = await current();
+    if (!latest || latest.terminal !== a.terminal || latest.session !== a.session) throw new Error('the conversation changed while Clear was waiting; refresh and try again');
+    if (latest.monitoring) throw new Error('a background job is still running'); if (latest.state !== 'done') throw new Error('it is in the middle of something'); if (!latest.message && !latest.title) throw new Error('it is already clear');
+    if (!conv && !force) return { ask: 'lost' };
     await this.orca('terminal', 'send', '--terminal', a.terminal, `--text=${CLEAR[a.type]}`, '--enter'); if (conv) this.cleared.set(a.terminal, conv); return { cleared: true, undo: !!conv };
   }
   async unclear(a) {
