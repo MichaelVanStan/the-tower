@@ -6,7 +6,7 @@ import { LOGOS } from './logos.js';
 import { classify, live, inKitchen } from './where.js';
 import { Bench } from './bench.js';
 import { locate, pick, picked } from './pick.js';
-import { split as withPics, sources, words } from './pictures.js';
+import { split as withPics, glimpse, sources, words } from './pictures.js';
 import { mode, split, isRoom } from './one.js';
 import { opens, stacked, usual, keep, drag } from './split.js';
 import { ownLines, listed } from './items.js';
@@ -75,7 +75,7 @@ function showTip() {
 // Someone in the tower, without opening them: what the thread is about, then what they are busy with, or what they need from you.
 function card(v) {
   const n = v.note, W = wantsOf(v), must = ['decide', 'act'].includes(v.kind) ? W.filter((w) => w.kind !== 'offer') : [], offers = W.filter((w) => w.kind === 'offer'), i = line().findIndex((x) => x.id === v.id), M = v.kind === 'blocked' ? askedBy(v) : null, P = ['report', 'back'].includes(v.kind) || (v.kind === 'act' && !must.length) ? n?.points ?? [] : [];
-  const p = (html, c = '') => html ? `<p${c ? ` class="${c}"` : ''}>${html}</p>` : '', picks = (L) => p(L.map((o) => esc(clip(o, 70))).join('<i>or</i>'), 'picks'), doing = v.doing || step(v.tool, v.toolInput), said = v.prompt ? clip(words(withPics(v.prompt).text), 170) : '';
+  const p = (html, c = '') => html ? `<p${c ? ` class="${c}"` : ''}>${html}</p>` : '', picks = (L) => p(L.map((o) => esc(clip(o, 70))).join('<i>or</i>'), 'picks'), doing = v.doing || step(v.tool, v.toolInput), said = v.prompt ? clip(glimpse(v.prompt).text, 170) : '';
   const body = v.kind === 'working' ? `${p(`<b>Now</b> ${esc(clip(doing, 160))}`, 'now')}${said ? p(`<b>You asked</b> ${esc(said)}`) : ''}`
     : v.kind === 'blocked' ? M ? `${M.about.length ? `<pre>${esc(M.about.map((l) => clip(l, 160)).join('\n'))}</pre>` : ''}${p(esc(clip(M.ask, 240)), 'ask')}<ol class="picks">${M.options.slice(0, 5).map((o) => `<li>${esc(clip(o, 90))}</li>`).join('')}</ol>` : `${p(M === undefined ? 'Reading what it asks…' : 'Paused mid-task. Open it to answer.', 'ask')}${v.tool ? p(`<b>Stopped at</b> ${esc(step(v.tool, v.toolInput))}`) : ''}`
     : must.length ? `<ol class="${must.length > 1 ? '' : 'one'}">${must.slice(0, 3).map((w) => `<li>${p(esc(w.text), 'ask')}${picks(w.options)}</li>`).join('')}</ol>${must.length > 3 ? p(`and ${must.length - 3} more`, 'm') : ''}`
@@ -218,7 +218,7 @@ function refresh() {
     $('#need').querySelectorAll('[data-from]').forEach((b) => { b.onclick = () => { const i = lot.find((x) => x.id === b.dataset.from), m = $('#msg'); if (!i) return; m.value = pick(m.value, i, i.options[b.dataset.pick], true); pressed(); m.focus(); }; }); pressed(); place2(); }
   const chips = v.kind === 'blocked' ? ['1', '2', '3', '4', 'up', 'down', 'enter', 'esc'] : [...new Set([...(idle && !W.some((w) => w.options.length) ? n?.replies ?? [] : []), ...(config.quickReplies ?? [])])].slice(0, 6), cs = v.kind + JSON.stringify(chips);
   if (cs !== chipSig) { chipSig = cs; $('#chips').innerHTML = (v.kind === 'blocked' ? '<span class="m">Press a key in the terminal:</span>' : '') + chips.map((c) => `<button${v.kind === 'blocked' ? '' : ' title="Sends it. If you have written something, it is added to that instead"'}>${esc(c)}</button>`).join(''); $('#chips').querySelectorAll('button').forEach((b, k) => { b.onclick = (e) => { if (e.detail > 1 && !['up', 'down'].includes(chips[k])) return; if (v.kind === 'blocked') act('key', { key: chips[k] }).then(screen); else suggested(chips[k]); }; }); }
-  if (v.prompt !== askOf) { askOf = v.prompt; asks = v.prompt ? [withPics(v.prompt)] : []; renderAsked(); } const ak = `${v.state}|${v.kind === 'free'}|${v.prompt}`; if (ak !== askKey) { askKey = ak; loadAsked(); }
+  if (v.prompt !== askOf) { askOf = v.prompt; asks = v.prompt ? [glimpse(v.prompt)] : []; renderAsked(); } const ak = `${v.state}|${v.kind === 'free'}|${v.prompt}`; if (ak !== askKey) { askKey = ak; loadAsked(); }
   const ck = `${v.state}|${v.monitoring}|${v.tool}|${v.message}|${v.failed ? v.since : ''}`; if (ck !== convoKey) { convoKey = ck; renderTalk(); loadTalk(); } else renderTalk(); // the questions and key points come a little after the message
 }
 // What the latest message wants from you: questions, things to do and offers, each with answers to pick. If they could not be
@@ -265,7 +265,7 @@ function blocks(v) {
     if (e.role === 'user') { const c = t.match(/<command-name>([^<]+)<\/command-name>(?:[\s\S]*?<command-args>([^<]*)<)?/); if (c) t = `${c[1]} ${c[2] ?? ''}`.trim(); else if (/^\[Image: source/.test(t)) { let mine = out.at(-1); if (mine?.k !== 'you') { flush(); out.push(mine = { k: 'you', text: '', pics: [] }); } mine.pics = [...new Set([...mine.pics, ...sources(t)])]; continue; } else if (/^<(task-notification|system-reminder|local-command)/.test(t)) continue; if (t) { flush(); out.push({ k: 'you', ...withPics(t) }); } continue; }
     if (t) { flush(); out.push({ k: 'steps', html: esc(t.slice(0, 200)) }); } }
   flush(); const end = out.findLast((b) => b.k === 'agent');
-  if (!live(v) && v.message) { if (end && (end.short || end.text.slice(0, 60) === v.message.trim().slice(0, 60))) end.text = v.message; else if (!convo || !end) { if (v.prompt && !out.some((b) => b.k === 'you')) out.push({ k: 'you', ...withPics(v.prompt) }); out.push({ k: 'agent', text: v.message }); } }
+  if (!live(v) && v.message) { if (end && (end.short || end.text.slice(0, 60) === v.message.trim().slice(0, 60))) end.text = v.message; else if (!convo || !end) { if (v.prompt && !out.some((b) => b.k === 'you')) out.push({ k: 'you', ...glimpse(v.prompt) }); out.push({ k: 'agent', text: v.message }); } }
   return out;
 }
 function renderTalk() {

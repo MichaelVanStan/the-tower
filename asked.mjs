@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { split, sources } from './public/pictures.js';
+import { split, glimpse, sources } from './public/pictures.js';
 
 const TAILS = [4e5, 4e6, 4e7], WANT = 6, HOME = path.join(os.homedir(), '.claude', 'projects'), UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jsonl$/i;
 const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -42,7 +42,7 @@ export function asksIn(text) {
 }
 const tail = async (file, size, n) => { const h = await fs.promises.open(file), b = Buffer.alloc(Math.min(size, n)); try { await h.read(b, 0, b.length, size - b.length); } finally { await h.close(); } return b.toString('utf8'); };
 export async function lastAsks(a, home = HOME) {
-  const known = { asks: a.prompt?.trim() && !MACHINE.test(a.prompt.trim()) ? [{ text: split(a.prompt).text, at: null, to: null }] : [] }; if (a.type !== 'claude' || !a.path || !a.title) return known;
+  const known = { asks: a.prompt?.trim() && !MACHINE.test(a.prompt.trim()) ? [{ text: glimpse(a.prompt).text, at: null, to: null }] : [] }; if (a.type !== 'claude' || !a.path || !a.title) return known;
   const dir = historyOf(a.path, home); if (!fs.existsSync(dir)) return known;
   const files = fs.readdirSync(dir).filter((f) => UUID.test(f)).map((f) => { const file = path.join(dir, f), { size, mtimeMs } = fs.statSync(file); return { file, size, mtimeMs }; }).sort((x, y) => y.mtimeMs - x.mtimeMs).slice(0, 60);
   for (const { file, size } of files) { // newest first: a thread that was brought back may have an older copy of itself
